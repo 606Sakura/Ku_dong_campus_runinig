@@ -1,0 +1,9 @@
+{
+  "_说明": "复制本文件为 config.local.json 后填写。config.local.json 已被 .gitignore 排除，不会入库。留空 baseUrl 即进入演示模式（本地假平台，不连任何真实服务）。",
+  "baseUrl": "",
+  "signSecret": "",
+  "port": 8787,
+  "host": "127.0.0.1",
+  "demoPort": 8788,
+  "stateFile": "state.json"
+}
