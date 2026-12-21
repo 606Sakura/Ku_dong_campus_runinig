@@ -83,20 +83,8 @@ const TOKEN_TTL_MS = 5 * 60 * 1000;   // confirmToken 有效期 5 分钟
 // Windows / Linux 保持原行为：零配置也能起，内嵌假平台跑完整流程（npm test 依赖这一点）。
 const DEMO_ALLOWED = process.platform !== 'darwin';
 const DEMO_MODE = !BASE_CFG && DEMO_ALLOWED;
-if (!BASE_CFG && !DEMO_ALLOWED) {
-  console.error('[启动失败] macOS 上需要真实平台配置（本平台不提供演示模式）。');
-  console.error('  方式一：node tools/auto-config.js                     从微信小程序包自动解出 baseUrl + signSecret');
-  console.error('  方式二：node tools/migrate-from-windows.js <Windows仓库目录>   从 Windows 迁移 config.local.json + state.json');
-  console.error('  详见 docs/macOS.md');
-  process.exit(1);
-}
 const DEMO_PORT = Number(pick(process.env.KD_DEMO_PORT, FILE_CFG.demoPort, 8788));
 const DEMO_SIGN_SECRET = 'mock-secret-for-local-test-only';
-if (!DEMO_MODE && !SIGN_SECRET_CFG) {
-  console.error('[启动失败] 已配置 baseUrl 但缺少 signSecret。');
-  console.error('签名密钥在校园跑小程序的客户端代码里，填写方式见 docs/接入新学校.md。');
-  process.exit(1);
-}
 const BASE = DEMO_MODE ? `http://127.0.0.1:${DEMO_PORT}` : BASE_CFG;
 const SIGN_SECRET = DEMO_MODE ? DEMO_SIGN_SECRET : SIGN_SECRET_CFG;
 // 轨迹拟真参数（可选）。缺省用 track-core 的默认档。
@@ -1563,6 +1551,18 @@ server.on('error', (e) => {
 });
 
 async function main() {
+  if (!BASE_CFG && !DEMO_ALLOWED) {
+    console.error('[启动失败] macOS 上需要真实平台配置（本平台不提供演示模式）。');
+    console.error('  方式一：node tools/auto-config.js                     从微信小程序包自动解出 baseUrl + signSecret');
+    console.error('  方式二：node tools/migrate-from-windows.js <Windows仓库目录>   从 Windows 迁移 config.local.json + state.json');
+    console.error('  详见 docs/macOS.md');
+    process.exit(1);
+  }
+  if (!DEMO_MODE && !SIGN_SECRET_CFG) {
+    console.error('[启动失败] 已配置 baseUrl 但缺少 signSecret。');
+    console.error('签名密钥在校园跑小程序的客户端代码里，填写方式见 docs/接入新学校.md。');
+    process.exit(1);
+  }
   if (DEMO_MODE) {
     const { startMock } = require('./tools/mock-platform.js');
     try {
@@ -1590,7 +1590,12 @@ async function main() {
       console.log('  真实模式，平台 BASE = ' + BASE);
     }
     startScheduler();
-    console.log('  ' + (SCHEDULER_TICK_MS >= 60000 ? '预约调度器已启动（每分钟一次）' : '预约调度器已启动（每 ' + Math.round(SCHEDULER_TICK_MS / 1000) + ' 秒一次）'));
+    const tickDesc = SCHEDULER_TICK_MS >= 60000
+      ? '每分钟一次'
+      : SCHEDULER_TICK_MS >= 1000
+        ? '每 ' + Math.round(SCHEDULER_TICK_MS / 1000) + ' 秒一次'
+        : '每 ' + SCHEDULER_TICK_MS + ' 毫秒一次';
+    console.log('  预约调度器已启动（' + tickDesc + '）');
     startVersionCheck();
   });
 }

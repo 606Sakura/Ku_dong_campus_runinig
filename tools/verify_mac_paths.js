@@ -141,7 +141,7 @@ console.log('[C2] walk 递归深度');
     const hits = candidatePackages('darwin', {}, fakeHome);
     ok(hits.length === 1, '扫到 4.1.7+ 最深布局（users/{hash}/applet/packages/{appid}/{ver}/）', hits.length);
     ok(hits[0] && hits[0].appid === 'wx0123456789abcdee', 'appid 正确', hits[0] && hits[0].appid);
-    ok(hits[0] && hits[0].file === path.join(deep, '__APP__.wxapkg'), 'file 路径正确');
+    ok(hits[0] && hits[0].file === fs.realpathSync(path.join(deep, '__APP__.wxapkg')), 'file 路径正确');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
