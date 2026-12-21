@@ -28,8 +28,11 @@ function scanStream(proc) {
       try { proc.kill(); } catch {}
       err ? reject(err) : resolve(found);
     };
-    const timer = setTimeout(
-      () => finish(new Error('扫描超时（120 秒）。请确认微信已打开「酷动校园」小程序首页后重试。')), 120000);
+    const timer = setTimeout(() => {
+      const e = new Error('扫描超时（120 秒）。请确认微信已打开校园跑小程序并停在首页后重试。');
+      e.code = 'TIMEOUT';   // 超时不重试：三次 = 6 分钟，用户只会以为程序卡死
+      finish(e);
+    }, 120000);
     proc.stdout.setEncoding('utf8');
     proc.stdout.on('data', (d) => {
       buf += d;
@@ -45,7 +48,7 @@ function scanStream(proc) {
       const r = grab(buf);
       if (r.t && r.d) return finish(null, r);
       if (code === 2 || /NO_WECHAT_PROCESS/.test(errText)) {
-        const e = new Error('没找到微信进程。请先打开电脑微信并进入「酷动校园」小程序首页，再重试。');
+        const e = new Error('没找到微信进程。请先打开电脑微信并进入校园跑小程序首页，再重试。');
         e.code = 'NO_WECHAT';
         return finish(e);
       }
@@ -57,16 +60,59 @@ function scanStream(proc) {
 async function readCreds() {
   const rawFile = argOf('--raw');
   if (rawFile) return grab(fs.readFileSync(rawFile, 'utf8'));
-  const proc = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS1], { windowsHide: true });
-  return scanStream(proc);
+  // 三次尝试：微信会在切到前台时重写内存，单次扫不到多半是时机问题。
+  // 每次重新 spawn，extract-token.ps1 每次执行都会重新枚举微信进程，重试不是空转。
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const proc = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS1], { windowsHide: true });
+    try {
+      const r = await scanStream(proc);
+      if (r && r.t && r.d) return r;
+      lastErr = null;
+    } catch (e) {
+      if (e && e.code === 'TIMEOUT') throw e;
+      lastErr = e;
+    }
+    if (attempt < 3) {
+      process.stderr.write("第 " + attempt + " 次没取到，1 秒后重试（请保持小程序停在首页）…\n");
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  if (lastErr) throw lastErr;
+  return null;
+}
+
+// 三次自动取码都失败后的手动兜底：把可复制的命令原样打出来，不要让用户去猜。
+// macOS 上没有取码后端（读微信进程内存需要 task_for_pid + root + entitlement），
+// 所以文案要指向粘贴流程，而不是让它去跑一个在本机根本跑不通的命令。
+// 三次自动取码都失败后的手动兜底：把可复制的命令原样打出来，不要让用户去猜。
+// macOS 上没有取码后端（读微信进程内存需要 task_for_pid + root + entitlement），
+// 所以文案要指向粘贴流程，而不是让它去跑一个在本机根本跑不通的命令。
+function writeFallbackHint() {
+  const port = process.env.PORT || '8787';
+  if (process.platform === 'darwin') {
+    process.stderr.write(
+      '\n-- macOS 上请改用粘贴 --\n' +
+      '1) 绑定码要在 Windows 上取：在那边运行 node tools\\取绑定码.js，复制输出的整串 Base64\n' +
+      '2) 或整套状态迁移：node tools/migrate-from-windows.js <Windows仓库目录>\n' +
+      '3) 回到 http://127.0.0.1:' + port + '/ ，粘贴到「绑定码」框，点「连接身份」\n' +
+      '   详见 docs/macOS.md\n');
+    return;
+  }
+  process.stderr.write(
+    '\n-- 手动兜底 --\n' +
+    '1) 在已登录微信的这台 Windows 上运行： node tools\\取绑定码.js\n' +
+    '2) 它会打印一串 Base64，复制整串\n' +
+    '3) 回到 http://127.0.0.1:' + port + '/ ，粘贴到「绑定码」框，点「连接身份」\n');
 }
 
 async function main() {
   let creds;
   try { creds = await readCreds(); }
-  catch (e) { process.stderr.write(e.message + '\n'); return 1; }
+  catch (e) { process.stderr.write(e.message + '\n'); writeFallbackHint(); return 1; }
   if (!creds || !creds.t) {
     process.stderr.write('没提取到 token。请在小程序里退到首页再进一次（触发新的请求），然后重试。\n');
+    writeFallbackHint();
     return 1;
   }
   const code = makeCard(creds.t, creds.d, creds.f);
@@ -88,6 +134,7 @@ async function main() {
       '.then(r => r.json()).then(j => { console.log(JSON.stringify(j)); process.exit(j && j.ok === false ? 1 : 0); })' +
       '.catch(e => { console.error("绑定请求失败: " + e.message); process.exit(1); });'
     ], { encoding: 'utf8', stdio: 'inherit' });
+    if (r.status) writeFallbackHint();
     return r.status || 0;
   }
   return 0;

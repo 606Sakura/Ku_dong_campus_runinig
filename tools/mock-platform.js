@@ -18,6 +18,14 @@ let PORT = Number(process.env.PORT) || 8788;
 const WINDOW_CLOSED = process.env.KD_MOCK_WINDOW === 'closed';
 // /stats 返回 {data:null} → 验「平台统计取不到」的降级路径（决策 5）
 const STATS_EMPTY = process.env.KD_MOCK_STATS === 'empty';
+// 会话真实时长对账。真平台会拿 start 与 finish 的墙钟差比上报名义 duration（参考实现实测差 68s 判 status:2）。
+// 默认开：mock 的意义就是复刻真平台，宽松模式会让"零等待提交"这种 bug 一路绿。
+// KD_MOCK_STRICT_TIME=0 关掉，仅用于演示模式（用户只想看流程、不想等满时长）。
+const STRICT_TIME = process.env.KD_MOCK_STRICT_TIME !== '0';
+const TIME_TOLERANCE_SEC = Number(process.env.KD_MOCK_TIME_TOLERANCE_SEC) || 10;
+// 与被测服务共用同一个时间缩放（验收时把 600s 压成 6s）。生产恒为 1，语义与真平台完全一致：
+// 申报 600s 就必须真的过约 600s。缩放只用于让自动化测试跑得完。
+const TIME_SCALE = (() => { const v = Number(process.env.KD_TIME_SCALE); return Number.isFinite(v) && v > 0 ? v : 1; })();
 
 // 签名密钥由 KD_SIGN_SECRET 注入（演示模式下 server.js 会传固定测试值）。算法真源见 docs/api-map.md。
 // 密钥来自环境变量或 server.js 的演示模式注入；不再内置任何真实值。
@@ -76,6 +84,7 @@ const state = {
   runs: [],       // 已提交记录
   sessions: new Map(),
   nextSessionId: 1001,
+  routeCache: new Map(),   // routeId → 打卡点（start 时按客户端上报的 routeId 回传）
   nextRunId: 90001,
   signOk: 0,
   signFail: 0,
@@ -171,10 +180,10 @@ function maxGapSec(routeData) {
 // ---------- 平台响应载荷 ----------
 const PROFILE = {
   id: 1,
-  // 学号可覆盖：默认值与真实账号同名，验收时用 KD_MOCK_STUDENT 换掉，免得起疑
+  // 学号可覆盖：默认值是占位学号，验收时用 KD_MOCK_STUDENT 换掉
   studentId: process.env.KD_MOCK_STUDENT || '2000000000000',
   name: '测试学生',
-  schoolId: 2,
+  schoolId: 1,
   schoolName: '示例大学',
   serverUrl: `http://127.0.0.1:${PORT}/`,
   weight: 70,
@@ -183,7 +192,7 @@ const PROFILE = {
 
 function currentRules() {
   const base = {
-    id: 13, maxDailyRuns: 0, schoolId: 2, semesterId: 4, semesterName: '示例学期',
+    id: 1, maxDailyRuns: 0, schoolId: 1, semesterId: 1, semesterName: '示例学期',
     sex: '1', minDistance: 1.00, minDuration: 180, maxDuration: 600, minPace: 180, maxPace: 600,
   };
   if (WINDOW_CLOSED) {
@@ -277,7 +286,7 @@ const server = http.createServer((req, res) => {
     // === 平台契约 ===
     if (method === 'GET' && pathOnly === '/users/profile') return ok(res, PROFILE);
     if (method === 'GET' && pathOnly === '/run-rules/current') return ok(res, currentRules());
-    if (method === 'GET' && pathOnly === '/schools') return ok(res, [{ id: 2, name: '示例大学' }]);
+    if (method === 'GET' && pathOnly === '/schools') return ok(res, [{ id: 1, name: '示例大学' }]);
     // 附近路线：两条虚构环（200m/8 点 与 350m/12 点），支持 KD_MOCK_SCHOOL=campus2 换点集，
     // 验证 server.js 的轨迹生成确实不再绑定路线 6。
     if (method === 'GET' && pathOnly === '/routes/nearby') {
@@ -286,9 +295,11 @@ const server = http.createServer((req, res) => {
       const n = process.env.KD_MOCK_SCHOOL === 'campus2' ? 10 : 8;
       for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI; cpsA.push({ seqNo: i + 1, latitude: +(lat + 0.0006 * Math.sin(a)).toFixed(7), longitude: +(lng + 0.0008 * Math.cos(a)).toFixed(7) }); }
       for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * Math.PI; cpsB.push({ seqNo: i + 1, latitude: +(lat + 0.0011 * Math.sin(a)).toFixed(7), longitude: +(lng + 0.0014 * Math.cos(a)).toFixed(7) }); }
+      state.routeCache.set(61, cpsA);
+      state.routeCache.set(62, cpsB);
       return ok(res, { routes: [
-        { id: 61, name: '操场小环', schoolId: 2, passMode: 'ANY', startAllowedRadiusM: 100, randomCheckpointCount: 0, checkpoints: cpsA },
-        { id: 62, name: '操场大环', schoolId: 2, passMode: 'ANY', startAllowedRadiusM: 100, randomCheckpointCount: 0, checkpoints: cpsB },
+        { id: 61, name: '操场小环', schoolId: 1, passMode: 'ANY', startAllowedRadiusM: 100, randomCheckpointCount: 0, checkpoints: cpsA },
+        { id: 62, name: '操场大环', schoolId: 1, passMode: 'ANY', startAllowedRadiusM: 100, randomCheckpointCount: 0, checkpoints: cpsB },
       ] });
     }
 
@@ -310,7 +321,8 @@ const server = http.createServer((req, res) => {
       // ★ 有效成绩判据与真平台一致：只有 CAMPUS（有 sessionId）才计入。
       //   原来的实现按 status === 'success' 统计，而 FREE 也是 success —— 
       //   假平台把 FREE 算成了有效成绩，与 api-map.md 的实测结论相反。
-      const valid = state.runs.filter((r) => r.sessionId != null && r.runType === 'CAMPUS');
+      // 被判无效（status 2）的记录不计入有效成绩 —— 这与真平台'提交成功但被判无效'的语义一致
+      const valid = state.runs.filter((r) => r.sessionId != null && r.runType === 'CAMPUS' && r.status === 1);
       const sum = (arr, k) => +arr.reduce((a, r) => a + (Number(r[k]) || 0), 0).toFixed(2);
       const gap = Math.max(0, 18 - valid.length);
       const dist = sum(valid, 'distance'), dur = sum(valid, 'duration');
@@ -345,10 +357,13 @@ const server = http.createServer((req, res) => {
     if (method === 'POST' && pathOnly === '/runs/sessions/start') {
       const id = state.nextSessionId++;
       state.sessions.set(id, { id, startedAt: new Date().toISOString(), startBody: json });
+      // 真平台在 start 响应里回传本次实际校验的打卡点与半径，客户端据此生成轨迹；
+      // mock 必须同样回传，否则"提交前本地复算打卡点"这条路径永远走不到真实形状。
+      const cps = state.routeCache.get(Number(json?.routeId)) || state.routeCache.get(62) || [];
       return ok(res, {
         sessionId: id,               // ⚠ 纯数字：否则 server.js 的 needsSign 正则不匹配，finish 会不带签名
-        selectedCheckpoints: [{ id: 1, pointName: '起点', latitude: 30.0000000, longitude: 120.0000000, seqNo: 1 }],
-        route: { id: 6, name: '操场路线', passMode: 'ANY', startAllowedRadiusM: 100, checkpointHitRadiusM: 30 },
+        selectedCheckpoints: cps.map((c, i) => ({ id: 100 + i, pointName: '打卡点' + (i + 1), latitude: c.latitude, longitude: c.longitude, seqNo: c.seqNo || i + 1 })),
+        route: { id: Number(json?.routeId) || 62, name: '操场路线', passMode: 'ORDERED', startAllowedRadiusM: 100, checkpointHitRadiusM: 30 },
       });
     }
 
@@ -356,12 +371,21 @@ const server = http.createServer((req, res) => {
     if (method === 'POST' && mFinish) {
       const id = Number(mFinish[1]);
       if (!state.sessions.has(id)) return fail(res, 404, `会话 ${id} 不存在`);
+      const sess = state.sessions.get(id);
+      // 真实墙钟对账：上报名义 duration 与 start→finish 实际经过秒数之差超过容差即判无效。
+      const elapsedSec = Math.max(1, Math.round((Date.now() - new Date(sess.startedAt).getTime()) / 1000));
+      const declaredSec = Number(json?.duration) || 0;
+      const expectedSec = declaredSec * TIME_SCALE;
+      const timeCheat = STRICT_TIME && Math.abs(expectedSec - elapsedSec) > TIME_TOLERANCE_SEC;
       const audit = json?.routeData ? auditTrack(json.routeData, Number(json.distance)) : { ok: false, reason: 'finish 未带 routeData' };
+      if (timeCheat) console.log(`[mock] finish 会话=${id} 计时不符：申报 ${declaredSec}s 实际 ${elapsedSec}s → status=2`);
       const rec = {
-        id: state.nextRunId++, sessionId: id, runType: 'CAMPUS', status: 1,   // 状态码：0=待同步 1=有效 2=无效
+        id: state.nextRunId++, sessionId: id, runType: 'CAMPUS', status: timeCheat ? 2 : 1,   // 状态码：0=待同步 1=有效 2=无效
+        invalidReason: timeCheat ? `计时不符：申报 ${declaredSec}s，实际 ${elapsedSec}s` : null,
+        declaredDurationSec: declaredSec, elapsedSec,
         distance: json?.distance, duration: json?.duration, pace: json?.pace,
         calories: json?.calories, startTime: json?.startTime, endTime: json?.endTime,
-        routeId: 6, routeName: '操场路线',
+        routeId: 1, routeName: '操场路线',
         snapshotUrl: `https://mock.local/snapshots/${id}.png`,
         // 以下字段真平台不返回，仅供 mock 自检与断言使用，publicRun 会剔除
         trackPoints: Array.isArray(json?.routeData) ? json.routeData.length : 0,

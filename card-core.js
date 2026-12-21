@@ -1,4 +1,4 @@
-// 绑定码核心：kudong_token.exe 的提取正则 + 编码链，逐字复刻
+// 绑定码核心：取码工具 的提取正则 + 编码链，逐字复刻
 // 真源：docs/kudong_token_re.md（正则 #US 0x700000bf/0x7000016a/0x700001da/0x7000023c/0x700002ba
 //       编码链 IL 1420-1565，字段名恰为 t/d/f）
 // 取绑定码.js 与 tools/verify_card_format.js 共用本模块，避免双份正则。

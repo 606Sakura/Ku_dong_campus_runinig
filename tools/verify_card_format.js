@@ -1,4 +1,4 @@
-// 绑定码格式自检：复刻 kudong_token.exe 的提取正则 + MakeCard 编码链
+// 绑定码格式自检：复刻取码工具的提取正则 + MakeCard 编码链
 // 依据：docs/kudong_token_re.md（IL 偏移 1420-1565 / Extract 偏移 1-60）
 // 运行：node tools/verify_card_format.js   —— 退出码 0 = 全部通过
 const assert = require('assert');

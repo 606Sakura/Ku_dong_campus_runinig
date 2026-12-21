@@ -11,7 +11,7 @@ A local-only helper for campus running check-ins. Pure Node.js, no dependencies,
 | Item | Requirement |
 |---|---|
 | Node.js | **18+** (uses global `fetch` and `AbortSignal.timeout`) |
-| OS | Windows for extracting the bind code (reads WeChat process memory). macOS/Linux can run the server and UI, but need a Windows machine to extract the code |
+| OS | **Windows**: full feature set, including one-click code extraction (reads WeChat process memory)<br>**macOS**: full feature set; code extraction becomes "auto-unpack config + paste bind code" — see [docs/macOS.md](docs/macOS.md) |
 | Dependencies | **None** — no `npm install` |
 
 ## Quick Start

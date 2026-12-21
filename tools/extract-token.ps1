@@ -75,7 +75,7 @@ foreach ($n in @('WeChatAppEx', 'Weixin', 'WeChat')) {
   $procs += @(Get-Process -Name $n -ErrorAction SilentlyContinue)
 }
 if ($procs.Count -eq 0) {
-  [Console]::Error.WriteLine('NO_WECHAT_PROCESS: open PC WeChat and the Kudong campus mini-program first')
+  [Console]::Error.WriteLine('NO_WECHAT_PROCESS: open PC WeChat and the campus-run mini-program first')
   exit 2
 }
 
@@ -83,7 +83,8 @@ $chunk = $ChunkKB * 1KB
 foreach ($p in ($procs | Sort-Object -Property WorkingSet64)) {
   try {
     $text = [MemScan]::Scan($p.Id, 'sunshine-run', $MaxMB * 1MB, $chunk)
-    if ($text) { [Console]::Out.Write($text); [Console]::Out.Write("`n") }
+    # Only lines that actually carry the needle: the raw memory dump stays in this process.
+    if ($text) { ($text -split "`n" | Where-Object { $_ -match 'sunshine-run' }) -join "`n" | ForEach-Object { [Console]::Out.Write($_ + "`n") } }
   } catch {
     [Console]::Error.WriteLine("[scan] pid $($p.Id) failed: $($_.Exception.Message)")
   }

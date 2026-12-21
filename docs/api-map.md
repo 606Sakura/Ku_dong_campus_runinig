@@ -1,5 +1,5 @@
 # 校园跑平台 API 契约笔记（学校无关）★完整
-> 来源：对校园跑小程序的抓包与客户端源码分析。本文只保留**字段语义与请求形状**，所有真实地址与学校信息均已替换为占位符。
+> 来源：对校园跑小程序的抓包与客户端源码分析。本文只保留**字段语义与请求形状**；真实地址、AppID、学校信息、账号与记录主键均已替换为占位符（历史版本曾含真实值，已在后续提交中移除）。
 > 你在自己学校使用时，把 `<YOUR_BASE>` 换成平台返回的 `serverUrl` 即可。
 > 原始抓包数据不随仓库分发；需要复现时自行在小程序端抓包。
 
@@ -63,21 +63,45 @@ sign     = HMAC-SHA256(secret, signBase)
    - ⚠ **但 FREE 不计入 /stats 有效成绩**，且绕过开跑窗口。见文末「实测：自由跑（FREE）三连」
 
 ## GPS 轨迹校验参数（客户端 track 类，服务端大概率同参）
+
+★ 已用 REA 解包小程序 `app-service.js` 的 `RunTrack` 类逐项核实（AppID、版本号、模块号与偏移均已隐去）。CAMPUS 与 FREE 是两套预设，`getTrackOptionsByMode` 按跑法切换：
+
+```js
+// CAMPUS —— 本项目走的就是这套
+C=20, I=65, P=0.5, E=0.5, B=4000
+{minDistance:6, maxSpeed:8, maxSegmentDistance:180,
+ segmentBreakGapSec:15, segmentBridgeGapSec:60,
+ segmentBridgeMaxDistance:180, segmentBridgeMaxSpeed:6,
+ accuracyTrusted:20, accuracyDegraded:65,
+ compressionTolerance:10, maxPoints:500}
+
+// FREE
+{minDistance:6, maxSpeed:12, maxSegmentDistance:200,
+ segmentBreakGapSec:20, segmentBridgeGapSec:60,
+ segmentBridgeMaxDistance:200, segmentBridgeMaxSpeed:8,
+ accuracyTrusted:25, accuracyDegraded:80,
+ compressionTolerance:10, maxPoints:500}
 ```
-minDistance:6        # 相邻点最小距离 m（低于则 HOLD/合并）
-maxSpeed:8           # 最大速度 m/s（≈28.8km/h，超过判瞬移）
-maxSegmentDistance:180
-segmentBreakGapSec:15    # 时间间隔 >15s → 分段
-segmentBridgeGapSec:60
-accuracyTrusted / accuracyDegraded 阈值（源码常量 b/C，待确认具体值）
-compressionTolerance:10
-maxPoints:500
-```
+
+含义：
+- `P=0.5` —— `hasMotionEvidence` 的速度下限：点带 `speed∈[0.5, maxSpeed]` 就直接算「有运动证据」，跳过几何判定
+- `E=0.5s` —— 相邻定位回调的最小间隔；`B=4000ms` —— 平滑窗口的最长时间跨度
+- `accuracyTrusted=20m` / `accuracyDegraded=65m` —— `resolveAccuracyLevel`：`<=trusted` 可信，`<=degraded` 降级，超过直接丢点
+
+**客户端还做这些事（此前未知）**：
+- 5 点中位平滑（`smooth`），窗口 5 点或 >4000ms 强制滑动
+- 运动确认（`isMovementConfirmed`）：阈值 `max(6, 0.5*accuracy)`，需单点 ≥1.5 倍阈值，或连续 3 点各超阈值且间隔 ≥500ms
+- 传送剔除（`isTeleport`）：`d/dt > maxSpeed` 或 `d > maxSegmentDistance`
+- 上传点字段**只有** `latitude/longitude/timestamp/accuracy/segmentBreak` —— `normalizeRouteDataForPersistence` 会丢弃 `speed`
+- 提交（`finishRunSession`）**不做**任何本地重算：距离、配速、卡路里都是页面算好后原样发出
+
+**客户端没有的**：变差、自相关、加速度、步频、心率反算 —— 全为零命中。也就是说「像不像人」的判断（如果有）只在服务端。
+
 
 ## 其他端点（全部已确认路径）
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/users/profile` | 档案：id=1, studentId=2000000000000, 张三, schoolId=2 |
+| GET | `/users/profile` | 档案：`<PROFILE_ID>` / `<STUDENT_ID>` / `<NAME>` / `<SCHOOL_ID>` |
 | PUT | `/users/profile/avatar` | {avatarUrl} |
 | GET | `/stats?type=week|semester` | 学期标准：**有效跑步 ≥18 次**。真形状见文末「★ 实测：/stats 与 /runs 的真实字段」 |
 | GET | `/runs?page=1&size=20` | 记录分页。列表键是 **records**（不是 list），翻页字段 total/size/current/pages |
@@ -92,7 +116,7 @@ maxPoints:500
 
 ## 用户档案实测响应
 ```json
-{"code":200,"message":"成功","data":{"id":1,"studentId":"2000000000000","name":"张三",
+{"code":200,"message":"成功","data":{"id":<PROFILE_ID>,"studentId":"<STUDENT_ID>","name":"<NAME>",
 "schoolId":<SCHOOL_ID>,"schoolName":"<SCHOOL_NAME>","serverUrl":"<YOUR_BASE>",
 "weight":70.00,"totalDistance":0,"totalDuration":0,"totalRuns":0,"totalCalories":0}}
 ```
@@ -105,12 +129,12 @@ maxPoints:500
 ## ★ 实测：开跑规则（/run-rules/current，2026-10-15 抓取）
 ```json
 {"id":13,"maxDailyRuns":0,"runAvailableNow":false,
- "runUnavailableReason":"仅允许在07:30~08:10开始跑步",
- "schoolId":2,"semesterId":4,"semesterName":"示例学期","sex":"1",
+ "runUnavailableReason":"仅允许在<HH:MM>~<HH:MM>开始跑步",
+ "schoolId":<SCHOOL_ID>,"semesterId":<SEMESTER_ID>,"semesterName":"<学期名>","sex":"1",
  "minDistance":1.00,"minDuration":180,"maxDuration":600,
  "minPace":180,"maxPace":600}
 ```
-解读：**开始窗口仅 07:30~08:10**（对方网站的 07:00~21:30 是他们自己的预约窗口）；
+解读：**开始窗口仅 `<HH:MM>~<HH:MM>`**（对方网站的 07:00~21:30 是他们自己的预约窗口）；
 距离 ≥1km；时长 180~600s（3~10分钟）；配速 3'00"~10'00"/km。
 ⇒ 合规组合示例：1.2km @ ~8'20"/km ≈ 600s。（规则可能按星期/时段变化，跑之前实时查一次。）
 
@@ -128,7 +152,7 @@ maxPoints:500
 字段名 `t`/`d`/`f`，UTF-8 后 Base64，**无加密/压缩/加盐**，标准字母表保留 padding。
 `server.js` 的 `JSON.parse(Buffer.from(code,'base64'))` 与此完全一致。
 空 `d`/`f` 走空串（`"d":""`），`t` 空则 exe 侧作废整个结果。
-来源：`kudong_token.exe` 扫 `Weixin`/`WeChatAppEx` 进程内存 + 5 条正则捞（详见该文档）。
+来源：`取码工具` 扫 `Weixin`/`WeChatAppEx` 进程内存 + 5 条正则捞（详见该文档）。
 
 ## ★ 轨迹生成的坑（2026-10-15/16 实测修复）
 `server.js` 的 `generateTrack(distanceM, durationSec, startMs)`：
@@ -143,7 +167,7 @@ maxPoints:500
    二分开区间 `[0.7n, 1.6n]`，20 次迭代。实测 7618 组合规参数最坏残差 **0.0013%**。
 3. **折线步长比弧长短约 8%**：故采样弧长下限取 **7.6m**（非平台下限 6m）。
    最慢合规配速 1km/600s 下用 6m 只有 1.8% 余量（折线 6.11m），用 7.6m 后最小折线步长 6.96m。
-4. **环长实测 267.1m**，非估算的 320m；申报距离须直接传米数，不可用「圈数×周长」近似。
+4. **环长以本校实测为准**（不同操场不同）；申报距离须直接传米数，不可用「圈数×周长」近似。
 5. **时间戳必须落在申报窗口内**：`generateTrack` 的 `startMs` 须传 `now - durationSec*1000`。
    修复前从"当前时刻"起算，末点比申报 `endTime` 晚整整一个 `durationSec`，服务端一比对就露馅。
 6. **取整一致性**：轨迹与提交的 `distance` 必须共用同一个 `+distanceKm.toFixed(2)`。
@@ -152,16 +176,62 @@ maxPoints:500
 
 自检：`node tools/verify_track.js` —— 7618 组平台合规参数 + 4 项回归断言。
 
+## ★ 拟真层（2026-10-18）
+
+`generateTrack(distanceM, durationSec, startMs, checkpoints, options)` 现在默认走拟真实现，
+`options.realism === false` 才退回上面的等速版本（保留作负样本）。
+
+**为什么加**：等速实现虽然 100% 通过客户端过滤，但有四项机器指纹——
+`dt` 唯一值比例 0.7%、点精确落在几何折线上（偏离 sd 1.4mm）、速度 CV 1.9%、
+同参数跨运行坐标逐点完全相同（100% 幂等）。客户端不做统计判断，服务端不一定。
+
+**三层物理分离**：
+1. 运动学层：速度 AR(1) 波动（`speedCv` 5%、`speedPhi` 0.7），决定实际走了多远
+2. 观测层：GPS 误差 AR(1) 二维（`gpsSigmaM` 3m、`gpsPhi` 0.75），只是测量偏差
+3. 过滤层：客户端 RunTrack 同款（5 点中位平滑 → <6m 丢弃 → 传送剔除 → 点数抽稀）
+
+三层必须分开：先收敛运动学层到申报距离，再把观测噪声叠上去。混在一起会让
+`walkedM == declaredM` 失控——GPS 误差看似「改变了距离」，实际只是测量偏差。
+
+**观测噪声按切向/垂直分解，切向只保留 30%**：上传的 `routeData` 已过客户端中位平滑，
+切向高频抖动本就被吸收；且切向噪声直接压缩点距，会触发 6m 下限丢点，使收敛跳变。
+
+**收敛方法**：`walked(scale)` 对速度缩放系数严格单调，二分 60 次。
+过滤是索引集上的不连续操作（丢一个点 = 跳一步长），所以先定索引集再二分；
+若最终点距跌破 6m 就剔除该点重来，最多 3 轮。
+
+**自检**：`node tools/verify_realism.js`（或 `npm run verify:realism`）。
+硬失败 = 平台规则违反或跨运行幂等；软指标 = 速度 CV / 采样间隔 / 点-环偏离 / accuracy 自相关。
+新增参数在 `config.local.json` 的 `track` 对象里，全部可省略。
+
+**距离口径（2026-10-18 复核）**：客户端 `RunTrack.addPoint` 把 `smooth(t)` 的结果推进 `rawPoints`，
+`totalDistanceMeters` 累加的也是平滑后段长，而 `finish` 上传的 `routeData` 正是 `rawPoints` ——
+**上传的点本身已经是 5 点中位平滑后的点**。所以我们按上传折线长度收敛即可，与服务端重算口径一致。
+
+若把上传轨迹再平滑一遍，长度会掉约 1.8%（2km/480s：2000.0m → 1963.0m）。
+这是「同一段轨迹被平滑两次」的必然结果，真实用户的数据同样如此，不构成机器指纹，
+因此 `verify_realism.js` 只把它作为信息项输出，不做判定。
+
+```bash
+node tools/verify_realism.js --gen 1.2/600 --seed 42   # 同 seed 逐点可复现
+```
+
+**自检里的幂等判据**：不给 `--seed` 而两次生成逐点相同 = 硬失败（确定性缺陷）；
+给了 `--seed` 则逐点相同是预期行为，反过来不一致才是硬失败。
+
+**已知取舍**：最慢配速（1km/600s）下段数被 13m 目标步长压到约 9.8s/点、共 62 点。
+比等速版的 151 点稀疏，但每个点都更接近真实 GPS 形态。`maxPoints:500` 从未触顶。
+
 ## ★ 实测：自由跑（FREE）三连（2026-10-16 17:22 / 17:35）
 
-用本人真实账号对**真平台**做了两次 FREE 提交，回答「能否用 FREE 绕过 07:30~08:10 窗口完成学期任务」。
+用本人真实账号对**真平台**做了两次 FREE 提交，回答「能否用 FREE 绕过开跑窗口完成学期任务」。
 结论：**能绕过窗口，但不计有效成绩，因此不可用于完成任务**。
 
 ### 前置状态
 
 ```
 GET /run-rules/current  → runAvailableNow: false
-                          runUnavailableReason: "仅允许在07:30~08:10开始跑步"
+                          runUnavailableReason: "仅允许在<HH:MM>~<HH:MM>开始跑步"
 当前时间 17:2x（明确在窗口外）
 提交前 GET /stats?type=semester → standards[0].currentValue: 1
                                   semesterStats.totalDistance: 1.09
@@ -177,7 +247,7 @@ GET /run-rules/current  → runAvailableNow: false
 
 ```
 HTTP 200
-{"code":200,"message":"成功","data":{"id":90001,"distance":1.2,...,"runType":"FREE","routeName":"自由跑","status":1}}
+{"code":200,"message":"成功","data":{"id":<RUN_ID_A>,"distance":1.2,...,"runType":"FREE","routeName":"自由跑","status":1}}
 ```
 
 签名确实与正确值不同（`goodShort=c87fa1e5e26622b7` vs `badShort=dab156e2eb765e04`），平台照样收下。
@@ -204,9 +274,9 @@ HTTP 200
 | `semesterStats.totalDistance` | 1.09 | **1.09** |
 | `totalRuns` / `totalAttempts` | 1 / 1 | **1 / 1** |
 
-两次 FREE（id 90001 无轨迹、id 90002 带 151 点轨迹）**一个统计口径都没进**，连 `totalAttempts` 都没算。
+两次 FREE（`<RUN_ID_A>` 无轨迹、`<RUN_ID_B>` 带 151 点轨迹）**一个统计口径都没进**，连 `totalAttempts` 都没算。
 
-而且平台**完整保留了轨迹**（`GET /runs/90002`）：
+而且平台**完整保留了轨迹**（`GET /runs/<RUN_ID_B>`）：
 
 ```
 runType: FREE | routeData: 151 点 | status: 1 | routeName: 自由跑
@@ -215,19 +285,19 @@ routeId: undefined | sessionId: undefined        ← 唯一的差异
 ```
 
 平台甚至为它生成了轨迹快照图。⇒ **原因不是轨迹、不是参数、不是签名，而是 `runType=FREE` 本身不被计入有效成绩**，
-且判据与 `sessionId` / `routeId` 的缺失相关（对照 CAMPUS 记录 90003：有 `routeId:6`、`sessionId:1001`、`runType:CAMPUS`、123 点、计入统计）。
+且判据与 `sessionId` / `routeId` 的缺失相关（对照 CAMPUS 记录 `<RUN_ID_C>`：有 `routeId`、`sessionId`、`runType:CAMPUS`、123 点、计入统计）。
 
 ### 附带验证：轨迹生成器本身没问题
 
 本次 151 点轨迹被平台收下并生成了快照图 —— 证明 `track-core.js` 的 `generateTrack`
-（环长 267.1m、收敛残差 < 0.001%）**产出能被平台接受**。这条链路无需再怀疑。
+（环长按实测值、收敛残差 < 0.001%）**产出能被平台接受**。这条链路无需再怀疑。
 
 ### 对实现的含义
 
 - ❌ **不要**用 FREE 作为「完成学期任务」的路径
 - ❌ **不要**把 FREE 的成功当成 CAMPUS 能跑通的证据 —— 签名基串含 `path` 段，端点不同即不同串
 - ✅ FREE 仍可用于**零窗口约束的链路探针**（例如验证 token 有效性、验证轨迹被接受）
-- ✅ CAMPUS 的 `sessions/start` → `finish` 仍是唯一能计入成绩的路径，**07:30~08:10 是硬约束**
+- ✅ CAMPUS 的 `sessions/start` → `finish` 仍是唯一能计入成绩的路径，**开跑窗口是硬约束**
 
 ### 残留
 
@@ -235,8 +305,8 @@ routeId: undefined | sessionId: undefined        ← 唯一的差异
 
 | id | 距离 | 轨迹 | 计入成绩 |
 |---|---|---|---|
-| 90001 | 1.2 km | 无（`routeData: []`） | 否 |
-| 90002 | 1.2 km | 151 点 | 否 |
+| `<RUN_ID_A>` | 1.2 km | 无（`routeData: []`） | 否 |
+| `<RUN_ID_B>` | 1.2 km | 151 点 | 否 |
 
 ## ★ 服务端实现要点（2026-10-15）
 - `/run` 现在**先查 `/run-rules/current`** 再提交，阈值全部原样取自服务端，不本地推算
@@ -254,7 +324,7 @@ routeId: undefined | sessionId: undefined        ← 唯一的差异
 - 500 点闸门的 `estPoints` 公式与实际循环点数在极端时长下可能有 ±1 偏差（已验证 1684421 组一致，但仅限合规域）
 
 ## 待实测（Phase 3/4）
-- [ ] sessions/start → finish 全链路一次真实提交（用本人账号试跑，验证签名算法实现）—— **等 07:30~08:10 窗口**
+- [ ] sessions/start → finish 全链路一次真实提交（用本人账号试跑，验证签名算法实现）—— **等开跑窗口**
   - 2026-10-16 已排除两条替代路径：FREE 绕过窗口但不计成绩（见上节）；`/runs` 不验签但不计成绩
   - 因此**仍必须**在窗口内走 CAMPUS 全链路，这是唯一未验证的环节
   - 实现侧已就绪：`server.js` 的 `executeRun()` 走 `sessions/start → finish`，签名由本地 mock 独立复核
@@ -267,7 +337,7 @@ routeId: undefined | sessionId: undefined        ← 唯一的差异
   同一实测还确认 FREE 不计成绩（FREE 2 条而 `currentValue` 仍为 1）
 - [ ] 真平台上的**首次真实提交**（上述 CAMPUS 全链路），以及提交后 `/stats` 是否按预期 +1
 
-## ★ 实测：路线数据（GET /routes/nearby?lat=..&lng=..&limit=20）路线 #6「操场路线」（schoolId=2）：
+## ★ 实测：路线数据（GET /routes/nearby?lat=..&lng=..&limit=20）路线 `<ROUTE_ID>`「操场路线」（`schoolId=<SCHOOL_ID>`）：
 
 ### 响应字段表（server.js 归一化所依赖的子集）
 
@@ -280,31 +350,24 @@ routeId: undefined | sessionId: undefined        ← 唯一的差异
 | `[].passMode` | string | `"ANY"`（任意顺序打卡）等 |
 | `[].startAllowedRadiusM` | number | 开跑须在起点此半径内（实测 100） |
 | `[].checkpoints[]` | array | `{seqNo, latitude, longitude}`，按 seqNo 排序后点序即环序（末点连首点） |
-| `[].randomCheckpointCount` | number | 随机打卡点数（路线 6 为 0） |
+| `[].randomCheckpointCount` | number | 随机打卡点数（示例路线为 0） |
 
 `server.js` 把归一化后的路线存进账号 state 的 `routes`/`selectedRouteId`，轨迹按所选环生成；
 打卡点 <4 的路线剔除并在响应 `skipped` 里如实上报。
 - `passMode:"ANY"`（打卡点任意顺序）、`randomCheckpointCount:0`
 - `startAllowedRadiusM:100`（开跑须在起点 100m 内）、`checkpointHitRadiusM:30`
-- 15 个打卡点 GPS（点位1=起点）：
+- 15 个打卡点（点位1=起点；示例占位，实际值由 `GET /routes/nearby` 返回）：
+
   | seq | lat | lng |
   |---|---|---|
-  | 1(起) | 30.0000000 | 120.0000000 |
-  | 2 | 30.0000000 | 120.0000000 |
-  | 3 | 30.0000000 | 120.0000000 |
-  | 4 | 30.0000000 | 120.0000000 |
-  | 5 | 30.0000000 | 120.0000000 |
-  | 6 | 30.0000000 | 120.0000000 |
-  | 7 | 30.0000000 | 120.0000000 |
-  | 8 | 30.0000000 | 120.0000000 |
-  | 9 | 30.0000000 | 120.0000000 |
-  | 10 | 30.0000000 | 120.0000000 |
-  | 11 | 30.0000000 | 120.0000000 |
-  | 12 | 30.0000000 | 120.0000000 |
-  | 13 | 30.0000000 | 120.0000000 |
-  | 14 | 30.0000000 | 120.0000000 |
-  | 15 | 30.0000000 | 120.0000000 |
-- 跑道一圈**实测 267.1m**（早先估算 320m 有误）⇒ 1km≈3.74圈、1.5km≈5.62圈
+  | 1(起) | `<LAT_1>` | `<LNG_1>` |
+  | 2 | `<LAT_2>` | `<LNG_2>` |
+  | … | … | … |
+  | 15 | `<LAT_15>` | `<LNG_15>` |
+
+  > 真实坐标不入库：它们能唯一定位到具体学校操场。
+
+- 跑道一圈**按本校跑道实测**（常见 250–400m）⇒ 圈数 = 距离 ÷ 环长
 - 采样点落在折线上跨顶点会切角，故 `generateTrack` 需按实测长度反推 speed（见上「轨迹生成的三个坑」）
 
 ## ★ 实测：/stats 与 /runs 的真实字段（2026-10-16，第一手）
@@ -320,7 +383,7 @@ routeId: undefined | sessionId: undefined        ← 唯一的差异
 
 ```
 data: {
-  currentSemesterName: "示例学期",
+  currentSemesterName: "<学期名>",
   standards: [{
     id: 19, label: "有效跑步次数>=18", isMet: false, details: "还差 18 次",
     standardType: "RUN_COUNT_VALID", standardValue: 18.00, currentValue: 0
@@ -351,11 +414,11 @@ data: { records: [...], total, size, current, pages }     ← 列表键是 recor
 - 早先按 `list` 解析会**静默空列表**（不报错，最难查）。
 - 小程序翻页判据不是 total/pages，而是「本页条数 >= size 即还有下一页」(`app-service.js:1879`)。
 
-### 单条记录字段（`app-service.js:1873/1879/1882` + api-map 的 FREE 实测 90001/90002）
+### 单条记录字段（`app-service.js:1873/1879/1882` + api-map 的 FREE 实测 `<RUN_ID_A>`/`<RUN_ID_B>`）
 
 | 字段 | 类型 / 单位 | 备注 |
 |---|---|---|
-| `id` | number | FREE 记录也有（90001/90002） |
+| `id` | number | FREE 记录也有（`<RUN_ID_A>`/`<RUN_ID_B>`） |
 | `distance` | number / **km** | `formatDistance` 直接 toFixed(2)，**不要再除 1000** |
 | `duration` | number / **秒** | |
 | `pace` | string | `"6'30\""` |
@@ -407,7 +470,7 @@ data: { records: [...], total, size, current, pages }     ← 列表键是 recor
 
 ```
 data: {
-  currentSemesterName: "示例学期",
+  currentSemesterName: "<学期名>",
   standards: [{
     id: 19, label: "有效跑步次数>=18", isMet: false, details: "还差 18 次",
     standardType: "RUN_COUNT_VALID", standardValue: 18.00, currentValue: 0
@@ -438,11 +501,11 @@ data: { records: [...], total, size, current, pages }     ← 列表键是 recor
 - 早先按 `list` 解析会**静默空列表**（不报错，最难查）。
 - 小程序翻页判据不是 total/pages，而是「本页条数 >= size 即还有下一页」(`app-service.js:1879`)。
 
-### 单条记录字段（`app-service.js:1873/1879/1882` + api-map 的 FREE 实测 90001/90002）
+### 单条记录字段（`app-service.js:1873/1879/1882` + api-map 的 FREE 实测 `<RUN_ID_A>`/`<RUN_ID_B>`）
 
 | 字段 | 类型 / 单位 | 备注 |
 |---|---|---|
-| `id` | number | FREE 记录也有（90001/90002） |
+| `id` | number | FREE 记录也有（`<RUN_ID_A>`/`<RUN_ID_B>`） |
 | `distance` | number / **km** | `formatDistance` 直接 toFixed(2)，**不要再除 1000** |
 | `duration` | number / **秒** | |
 | `pace` | string | `"6'30\""` |

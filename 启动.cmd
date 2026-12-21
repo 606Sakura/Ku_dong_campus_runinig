@@ -8,8 +8,8 @@ set HOST=127.0.0.1
 where node >nul 2>nul
 if errorlevel 1 (
   echo.
-  echo  [启动失败] 找不到 Node.js。
-  echo  请先安装 Node.js 18 或更高版本：https://nodejs.org/  ^(选 LTS^)
+  echo  [START FAILED] Node.js not found.
+  echo  Install Node.js 18 or newer: https://nodejs.org/  ^(choose LTS^)
   echo.
   pause
   exit /b 1
@@ -18,19 +18,21 @@ if errorlevel 1 (
 for /f "tokens=1 delims=." %%v in ('node -p "process.versions.node"') do set NODE_MAJOR=%%v
 if %NODE_MAJOR% LSS 18 (
   echo.
-  echo  [启动失败] 需要 Node.js 18 或更高版本，当前为：
+  echo  [START FAILED] Node.js 18 or newer is required. Current:
   node --version
-  echo  下载地址：https://nodejs.org/
+  echo  Download: https://nodejs.org/
   echo.
   pause
   exit /b 1
 )
 
 echo.
-echo  酷动 · 新版本
-echo  本机地址 : http://127.0.0.1:%PORT%/
-echo  首次使用 : 双击「取绑定码并绑定.cmd」
-echo  停止服务 : 在本窗口按 Ctrl+C
+echo  Campus Run Check-in
+echo  URL       : http://127.0.0.1:%PORT%/
+echo  First use : open the page, click  One-click read WeChat  (or run get-bind-code.cmd)
+echo  Note      : a campus run now waits the full duration, then submits by itself.
+echo              Keep this window open until the record appears.
+echo  Stop      : Ctrl+C in this window
 echo.
 start "" http://127.0.0.1:%PORT%/
 node server.js

@@ -145,10 +145,10 @@ async (page) => {
   const freeLine = await txt('#quota-free');
   check('U28 自由跑小字给出次数', /自由跑/.test(freeLine) && /[0-9]+/.test(freeLine), freeLine);
 
-  // ---- 6. 跑步回放进度条 ----
-  // 后端 start→finish 零等待，所以这条进度条不是实时进度，是回放：
-  // 以任务落定时刻为起点、按 durationSec 在本地走一遍。上面刚提交的自由跑
-  // durationSec 是 600 秒，睡眠只有 4 秒，所以此刻一定还在回放中途。
+  // ---- 6. 跑步进度条 ----
+  // 校园跑改成真实计时后，进度条只在"进行中的会话"上出现；上面提交的是**自由跑**，
+  // 它是单发、没有会话，所以落定后应当显示 100% 已提交，而不是一条还在走的进度。
+  // （会话进度由 verify_timing.js 在服务端侧断言，这里只验自由跑这条静态终态。）
   const CUR = '#current-task ';
   const wOf = () => page.locator(CUR + '[data-role="progress"]').evaluate((el) => el.style.width).catch(() => null);
   const pctOf = (v) => parseFloat(String(v).replace('%', ''));
@@ -160,21 +160,15 @@ async (page) => {
     { text: await txt(CUR + '[data-role="status"]') });
   check('U31 里程/配速行可见（不是 hidden）', await vis(CUR + '[data-role="pace"]'));
   const paceText = await txt(CUR + '[data-role="pace-text"]');
-  check('U32 里程行含「已跑 / 总里程 km」与配速',
-    /\d+\.\d+ \/ 1\.2 km/.test(paceText) && /km · /.test(paceText), paceText);
-  check('U33 标了「已提交 · 回放」而不是假装在跑',
-    /已提交 · 回放/.test(await txt(CUR + '[data-role="replay-note"]')), await txt(CUR + '[data-role="replay-note"]'));
-  check('U34 进度条标为回放中（data-live=1）',
-    (await page.locator(CUR + '.task-progress').getAttribute('data-live')) === '1');
-  const w1 = await wOf();
-  await sleep(2500);
-  const w2 = await wOf();
-  check('U35 进度条确实在走（2.5 秒后更宽）', pctOf(w2) > pctOf(w1), { w1, w2 });
-  // 刷新后应按同一条时间轴接上：宽度由 (now - settledAt) / durationSec 重算，不归零
+  check('U32 里程行给出已提交里程', /1\.2 km · 已提交/.test(paceText), paceText);
+  check('U33 自由跑（无会话）不显示进行中进度：data-live=0',
+    (await page.locator(CUR + '.task-progress').getAttribute('data-live')) === '0');
+  check('U34 进度条停在 100%（已落定，不再移动）', pctOf(await wOf()) === 100, await wOf());
+  await sleep(1500);
+  check('U35 1.5 秒后进度不变（没有假装在跑）', pctOf(await wOf()) === 100, await wOf());
   await page.reload({ waitUntil: 'networkidle' });
   await sleep(1500);
-  const w3 = await wOf();
-  check('U36 刷新后进度接上同一条时间轴（不回到 0）', pctOf(w3) >= pctOf(w2), { w2, w3 });
+  check('U36 刷新后仍是已完成终态', pctOf(await wOf()) === 100, await wOf());
 
   const failed = results.filter((r) => !r.pass);
   return { results, passed: results.length - failed.length, failed: failed.length, failures: failed.map((f) => f.name) };

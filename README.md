@@ -1,4 +1,4 @@
-# auto-run-checkin · 酷动
+# auto-run-checkin · 校园跑
 
 本机运行的校园跑自助工具。零安装、零构建：后端只用 Node 内置模块，前端是单文件内联 HTML。
 
@@ -12,6 +12,7 @@
 - [快速开始](#快速开始)
 - [接入真实平台](#接入真实平台)
 - [日常使用](#日常使用)
+- [真实计时与断点续跑](#真实计时与断点续跑)
 - [换学校与多校](#换学校与多校)
 - [原理](#原理)
 - [自检命令](#自检命令)
@@ -26,7 +27,7 @@
 | 项 | 要求 |
 |---|---|
 | Node.js | **18 或更高**（用到全局 `fetch` 与 `AbortSignal.timeout`） |
-| 系统 | Windows（取绑定码依赖读取微信进程内存）；macOS / Linux 能跑服务与网页，但取码需借一台 Windows |
+| 系统 | **Windows**：全功能，含一键取码（读微信进程内存）<br>**macOS**：全功能，取码改为「自动解包取配置 + 粘贴绑定码」，见 [docs/macOS.md](docs/macOS.md) |
 | 依赖 | **无**。没有 `npm install` 这一步，也没有 `package-lock.json` |
 
 ```bash
@@ -42,9 +43,28 @@ git clone <本仓库地址> auto-run-checkin
 cd auto-run-checkin
 ```
 
-**直接双击 `启动.cmd`**（或 `node server.js`），浏览器打开 http://127.0.0.1:8787/。
+**直接双击 `启动.cmd`**（Windows）或 **`启动.command`**（macOS），或 `node server.js`；
+浏览器打开 http://127.0.0.1:8787/。
 
-没有配置任何平台地址时，服务自动进入**演示模式**：本机内嵌一个假平台，页面顶部有黄色横幅。你可以完整体验绑定、取规则、生成轨迹、提交、排期，数据只写在本机 `state.json`，**不会发给任何真实服务**。
+拿到分发包时，目录里已经带了一份 `config.seed.json`（不入库）。`启动.cmd` 首次运行会把它复制成 `config.local.json`，于是直接就是**真实模式**；之后你再改 `config.local.json`，seed 不会再覆盖它。
+
+最省事的路径（不用开终端）：
+
+```
+1. 双击 启动.cmd                → 终端打印「真实模式，平台 BASE = …」，浏览器自动打开
+2. 网页点「一键读取微信信息」    → 服务读取微信进程内存，取到绑定码后自动填入并连接
+3. 网页点「提交跑步」→「确认提交」
+```
+
+「一键读取微信信息」失败时会直接说原因（微信没登录 / 小程序没开过首页 / 需要管理员权限）。
+需要管理员权限时：右键 `启动.cmd` → 以管理员身份运行，再点一次。
+
+不想用网页按钮，也可以双击 `get-bind-code.cmd`（或中文名 `取绑定码并绑定.cmd`，两者等价）：
+它先自动检测平台配置，再取码绑定。两条路走的是同一个取码器。
+
+绑定成功后页面会自动取一次附近路线：浏览器弹定位授权，允许就按真实位置取；拒绝则自动用 `config.seed.json` 里的学校坐标取；两者都没有才出现手输经纬度的输入框。只有一条路线时自动选中，多条时在下拉里挑一条。
+
+**没有真实配置时**（既没有 `config.local.json` / `config.seed.json`，自动检测也没成功），服务进入**演示模式**：本机内嵌一个假平台，页面顶部有黄色横幅。你可以完整体验绑定、取规则、生成轨迹、提交、排期，数据只写在本机 `state.json`，**不会发给任何真实服务**。
 
 演示模式下的绑定码这样造（PowerShell）：
 
@@ -58,30 +78,44 @@ node -e "console.log(Buffer.from(JSON.stringify({t:'11111111-2222-3333-4444-5555
 
 ## 接入真实平台
 
-1. 复制配置模板：
+> ⚠ **`config.local.json` / `config.seed.json` / `state.json` 含真实凭据，永远不要提交**：
+> 分别是平台地址 + 签名密钥、同样的分发模板、以及姓名/学号/token/device-id/精确轨迹。
+> 三者已在 `.gitignore` 里；不要 `git add -f`，也不要把它们打进分发包。
+> 提交前跑一次 `node tools/check-secrets.js`（`npm test` 已包含）。
 
-   ```bash
-   cp config.example.json config.local.json
-   ```
 
-2. 在 `config.local.json` 里填两项：
+**不需要手填。** 双击 `get-bind-code.cmd` 时会先跑 `tools/auto-config.js`：它从微信小程序包（`%APPDATA%\Tencent\xwechat\radium\users\<uid>\applet\packages\`）里解出 `baseUrl` 与 `signSecret`，写进 `config.local.json`，然后才取码绑定。整包只在内存里解，不落盘；密钥只打印前 4 位。
 
-   | 字段 | 填什么 |
-   |---|---|
-   | `baseUrl` | 你所在学校校园跑平台的接口根地址（见 `docs/接入新学校.md`） |
-   | `signSecret` | 请求签名用的 HMAC 密钥（同上，客户端里硬编码的那份） |
+```bash
+node tools/auto-config.js --dry     # 只报告找到了什么，不写文件
+node tools/auto-config.js --force   # 重新检测并覆盖已有配置
+```
 
-   `config.local.json` 已在 `.gitignore` 里，不会被提交。
+检测失败时（没找到包 / 微信版本变了 / 密钥不唯一）会打印手动步骤，也可以照下面手工填。
 
-3. 重新启动。终端会打印「真实模式，平台 BASE = …」，页面横幅消失。
+分发时也可以在项目根放一份 `config.seed.json`（已在 `.gitignore` 里，不进版本库），字段与 `config.example.json` 相同：
+
+| 字段 | 填什么 |
+|---|---|
+| `baseUrl` | 你所在学校校园跑平台的接口根地址（见 `docs/接入新学校.md`） |
+| `signSecret` | 请求签名用的 HMAC 密钥（同上，客户端里硬编码的那份） |
+| `schoolLat` / `schoolLng` | 学校操场中心的经纬度，浏览器定位失败时用它兜底取路线。可留空 |
+
+```bash
+cp config.example.json config.seed.json   # 然后填上四个字段
+```
+
+下次双击 `启动.cmd`，终端会打印 `[config] 已从 config.seed.json 生成 config.local.json` 与「真实模式，平台 BASE = …」，页面横幅消失。
+
+不想用 seed 也可以手工 `cp config.example.json config.local.json` 后填同样四项，效果相同。
 
 4. 取绑定码（仅 Windows）：
 
    - 先登录 Windows 版微信，打开校园跑小程序并停在首页；
-   - 双击 `取绑定码并绑定.cmd`，会读微信进程内存拿出 token、自动绑定；
-   - 或者在任意 Windows 机器上运行 `node tools/取绑定码.js`，把打印出的 Base64 串粘贴到网页的绑定框。
+   - 双击 `get-bind-code.cmd`（或中文名 `取绑定码并绑定.cmd`，两者等价）会读微信进程内存拿出 token 并自动绑定；失败会自动重试 3 次（每次约 1 秒）；
+   - 三次都失败时，终端会打印手动步骤：运行 `node tools/取绑定码.js`，把输出的 Base64 串粘贴到网页的绑定框。
 
-5. 仪表盘点「获取附近路线」，允许浏览器定位（或手输操场经纬度），选中自己学校的路线。之后提交跑步的轨迹就按该路线的打卡点环生成。
+5. 绑定成功后页面自动取附近路线（见上一节）。之后提交跑步的轨迹就按该路线的打卡点环生成。
 
 详细字段来源与占位符解释见 [`docs/接入新学校.md`](docs/接入新学校.md)。
 
@@ -95,11 +129,43 @@ node -e "console.log(Buffer.from(JSON.stringify({t:'11111111-2222-3333-4444-5555
 3. 点「提交跑步」→ 确认框「确认提交」
 ```
 
-- 在开跑窗口内：立即提交。
-- 在窗口外：自动落到下一个窗口起点 + 1~3 分钟抖动，本机调度器到点自动执行，页面显示排期。
+- 在开跑窗口内：立即建立平台会话，**真实等待满申报时长**后自动提交（见下一节）。
+- 在窗口外：自动落到下一个窗口起点 + 1~3 分钟抖动，本机调度器到点自动建立会话并同样真实计时。
+- 每次提交的申报值会在合规区间内小幅浮动（距离 ±0.05km、时长 ±3%），浮动后重新校验规则；
+  不合规就退回你填的值。`config.local.json` 里设 `"track": { "jitter": false }` 可关闭。
 - 参数本身不合规（距离/时长/配速越界、超过每日上限）：直接拒绝，不会排队——那是参数错，排到明天也一样错。
 
 窗口时间**不硬编码**：从平台返回的 `runUnavailableReason` 原文里解析，规则随平台变。
+
+---
+
+## 真实计时与断点续跑
+
+校园跑（CAMPUS）是**会话制**：`POST /runs/sessions/start` 建会话，`POST /runs/sessions/{id}/finish` 提交。
+平台会用会话的**真实墙钟**对上报名义 `duration` 做核对，偏差大就把记录判为无效（status 2）。
+所以本工具不再"start 后立刻 finish"，而是：
+
+```
+提交 → 建会话（立即返回 sessionId）→ 页面显示真实倒计时
+     → 等满 durationSec - 4s → 调度器生成完整轨迹 → 本地校验 → finish
+```
+
+要点：
+
+- **可以关掉页面**。会话与到点时刻都写在 `state.json` 里，页面只是观察者；
+  关掉浏览器不影响提交，但**本机进程要留着**（关掉 `启动.cmd` 的窗口等于终止进程）。
+- 进程重启后会从 `state.json` 恢复：没到点的继续等，已过点的立即补提交。
+- 提交前会在本地跑一遍平台同款校验：点距 ≥ 6m、峰速 ≤ 8m/s、点数 ≤ 500、
+  客户端 5 点平滑不丢点、打卡点按 ORDERED 顺序全部命中（半径取平台下发的值，缺省 30m）。
+  任一项不过就**不发 finish**，并汇报具体原因 —— 会话已经建立，发出去被判无效就没有删除接口了。
+- 网络错误（超时 / 连不上 / 5xx）自动重试 3 次（30s / 2min / 5min）；平台明确拒绝不重试。
+- 超过「到点 + 60s」仍未提交成功，会主动撤销会话并记录原因，不会无限挂着。
+
+### 诊断
+
+调试卡里的「运行本地诊断」只读本机状态（Node 版本、配置是否完整、state 文件路径、当前会话剩余时间、
+上次失败原因）。「加只读探活」会再发 3 个 GET（档案 / 规则 / 附近路线），用来区分
+「token 过期」与「网络不通」——**不会发任何写请求**。
 
 ---
 
@@ -155,11 +221,26 @@ npm test
 |---|---|
 | `tools/verify_card_format.js` | 13 项：绑定码正则与编码链 |
 | `tools/verify_track.js` | 7618 组合规网格，轨迹不变量 |
+| `tools/verify_guard.js` | 19 项：打卡点复算（ORDERED/ANY）、轨迹硬阈值拦截、申报值浮动后仍合规 |
 | `tools/verify_window.js` | 17 项：窗口解析、落窗排期、卡死恢复 |
-| `tools/verify_e2e.js` | 65 项端到端（自动起假平台 + 被测服务，跑完自关） |
+| `tools/verify_e2e.js` | 69 项端到端（自动起假平台 + 被测服务，跑完自关） |
+| `tools/verify_timing.js` | 21 项：零等待被判无效、等满时长被判有效、断点续跑、过期会话撤销、失败分类 |
+| `tools/verify_auto_config.js` | 10 项：V1MMWX 解包往返、baseUrl/signSecret 提取规则（含歧义不猜） |
+| `tools/verify_coldstart.js` | 22 项零配置冷启动：临时目录不预置任何配置，断言演示模式可走完绑定→路线→提交，并验证 seed 只在缺失时生成 |
 | `tools/check-secrets.js` | 敏感信息扫描（学号/手机号/真实域名/长密钥） |
 
 全部跑在临时 `state` 副本上，不碰真实账号。
+
+拟真度自检（统计指标，不进主 test 链 —— 它带随机性且跑得慢）：
+
+```bash
+npm run verify:realism
+node tools/verify_realism.js --gen 1.2/600 --seed 42   # 固定 seed，可复现
+node tools/verify_realism.js --check state.json         # 检查已有轨迹
+```
+
+判定规则：**硬失败**是平台规则违反（速度/点距/点数/长度残差）或跨运行幂等；
+**软指标**是速度 CV、采样间隔唯一值比例、点-环偏离、accuracy 自相关 —— 超出参考区间只警告。
 
 浏览器侧验收（可选，需先装 Playwright）：
 
@@ -182,7 +263,10 @@ cd tools/qa
 | 取码超时（120 秒） | 小程序页面停留位置不对；确认在首页而非其他 tab |
 | 绑定失败，提示绑定码失效 | 回小程序首页重新取码 |
 | 「不符合平台规则」 | 距离/时长/配速超出平台区间，页面会显示平台上下限 |
-| 任务一直没跑 | 看 `state.json` 里任务的 `status` / `reason`，调度器每分钟检查一次 |
+| 任务一直没跑 | 看 `state.json` 里任务的 `status` / `reason`，调度器每 5 秒检查一次 |
+| 提交后记录迟迟不出现 | 校园跑是**真实计时**：要等满申报时长（通常 8~15 分钟）才提交，属正常 |
+| 提示「轨迹本地校验未通过」 | 生成的点距/峰速/点数不合平台阈值，或打卡点没全命中。看提示里的具体项；换一条路线或重试 |
+| 提示「会话超时未提交，已撤销」 | 进程在到点后 60s 内没能提交成功（多半是网络）。重新提交一次即可 |
 | 服务器被杀后任务卡在 running | 重启即可，启动时会把遗留的 running 重置为 pending |
 | 页面显示「演示模式」 | 没配 `baseUrl`。按[接入真实平台](#接入真实平台)填 `config.local.json` |
 | `state.json` 损坏 | 服务会把它备份为 `state.json.corrupt-<时间戳>` 并提示，重新绑定即可 |
@@ -192,9 +276,13 @@ cd tools/qa
 ## 已知限制
 
 - **自由跑（FREE）不计入学期有效成绩**（平台实测），只能用来绕开开跑窗口。
-- **取码仅 Windows**：需要读取 Windows 版微信进程内存。macOS / Linux 只能粘贴别处取到的绑定码。
+- **取码分两种能力**：`baseUrl` / `signSecret` 是静态的，两平台都能从微信小程序包自动解出；
+  绑定码里的 `t`/`d`/`f` 是登录后才存在的运行时值，只有 Windows 能读进程内存拿到。
+  macOS 上请用 [docs/macOS.md](docs/macOS.md) 的迁移或粘贴流程。
+- **macOS 不提供演示模式**：没配 `baseUrl` 会直接启动失败并给出两种配置方式。
 - **设备指纹 `creds.f` 常为空**：这是取码工具的天花板，已确认它不参与签名，但平台是否校验该请求头未知。
 - **每日上限只数本机日志**：换机器或换 `state.json` 后判据会失真。
+- **校园跑要真等**：改成真实计时后，提交不能再"秒完成"，这是平台规则决定的，可后台等待。
 - **他校未实测**：协议路径与本校相同，但只有本校跑通过；其他学校缺真实绑定码验证。
 
 ---
@@ -206,19 +294,25 @@ cd tools/qa
 ├── server.js              服务器：绑定、规则、干跑、提交、自动排期、调度器
 ├── index.html             前端（单文件内联，零外部资源）
 ├── card-core.js           绑定码正则与编码链（取码器与自检共用）
-├── track-core.js          轨迹生成与校验的纯模块
-├── config.example.json    配置模板（复制为 config.local.json 后填写）
+├── bind-wizard.js         一键取码（流式 NDJSON）与本地诊断的端点实现
+├── track-core.js          轨迹生成（三层拟真 + 客户端过滤复刻）与校验的纯模块
+├── run-guard.js           提交前本地校验：打卡点复算、轨迹硬阈值、申报值浮动
+├── config.example.json    配置模板
+├── config.seed.json       分发包自带的真实配置（不入库；首次启动自动复制为 config.local.json）
 ├── state.example.json     状态文件模板（首次运行自动生成真实文件）
 ├── schools.example.json   多校登记表模板（复制为 schools.json 后填写）
 ├── 启动.cmd               双击启动（检查 Node 版本 → 开浏览器 → 起服务）
-├── 取绑定码并绑定.cmd     双击取码并绑定到本机服务
+├── get-bind-code.cmd      双击取码并绑定（纯 ASCII 入口）
+├── 取绑定码并绑定.cmd     同上，转发到 get-bind-code.cmd
 ├── docs/
 │   ├── api-map.md         平台接口契约（地址与学校信息已占位符化）
 │   ├── kudong_token_re.md 绑定码格式分析
 │   └── 接入新学校.md       如何填写 baseUrl / signSecret / 绑定码
 ├── tools/
 │   ├── mock-platform.js   本地假平台（演示模式内嵌使用，也可独立启动）
+│   ├── auto-config.js     从小程序包解出 baseUrl / signSecret 写入 config.local.json
 │   ├── 取绑定码.js        取码入口
+│   ├── get-bind-code.js   取码入口的 ASCII 别名（供 .cmd 调用）
 │   ├── extract-token.ps1  读微信内存的内联 P/Invoke
 │   ├── verify_*.js        自检脚本
 │   ├── 校验多校.js        多校绑定码校验
@@ -227,13 +321,13 @@ cd tools/qa
 └── .github/workflows/ci.yml
 ```
 
-`state.json`、`config.local.json`、`schools.json` 都只在本地存在，不进版本库。
+`state.json`、`config.local.json`、`config.seed.json`、`schools.json` 都只在本地存在，不进版本库。
 
 ---
 
 ## 环境变量
 
-配置优先级：**环境变量 > `config.local.json` > 内置默认**。
+配置优先级：**环境变量 > `config.local.json` > `config.example.json` > 内置默认**。
 
 | 变量 | 默认 | 作用 |
 |---|---|---|
@@ -241,5 +335,10 @@ cd tools/qa
 | `HOST` | `127.0.0.1` | 监听地址。默认只绑本机——这个服务持有真实 token |
 | `KD_BASE` | 空 | 平台地址；留空即演示模式 |
 | `KD_SIGN_SECRET` | 空 | 请求签名密钥；配了 `baseUrl` 就必须同时配它 |
+| `KD_SCHOOL_LAT` | 空 | 学校操场纬度，浏览器定位失败时的兜底 |
+| `KD_SCHOOL_LNG` | 空 | 学校操场经度，同上 |
 | `KD_STATE_FILE` | `state.json` | 状态文件路径，自检脚本靠它隔离 |
 | `KD_DEMO_PORT` | `8788` | 演示模式假平台端口 |
+| `KD_TICK_MS` | `5000` | 调度器扫描周期（会话到点与预约都靠它驱动） |
+| `KD_SUBMIT_MARGIN_MS` | `4000` | 提前提交的余量，补偿平台计时起点偏晚与网络往返 |
+| `KD_TIME_SCALE` | `1` | 仅验收/演示用：压缩等待时长，不改上报的 duration。生产保持 1 |

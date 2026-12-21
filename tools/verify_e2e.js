@@ -69,10 +69,26 @@ async function waitReady(url, proc, out, label, ms) {
   throw new Error(`${label} 超时未就绪：` + out.join('').slice(-500));
 }
 
+// 校园跑提交后会立刻返回 started:true，finish 由调度器在 durationSec*TIME_SCALE 后执行。
+// 这里轮询 /state 直到 session 清空，返回最终记录。
+async function waitSessionDone(ms) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (ms || 20000)) {
+    const st = await req(APP + '/state');
+    if (st.body && st.body.ok && !st.body.session) return st.body;
+    await sleep(200);
+  }
+  return (await req(APP + '/state')).body;
+}
+
 // 起 mock + server，跑 fn，最后一定杀掉两个进程
 async function withStack(opts, fn) {
   const mockEnv = {
     ...process.env, PORT: String(MOCK_PORT),
+    // 严格计时开着（默认），容差放宽到覆盖压缩后的等待误差；压缩系数让 e2e 不必真等 180s
+    KD_MOCK_TIME_TOLERANCE_SEC: '10',
+    // mock 必须用同一个压缩系数，否则它按真实 600s 对账、被测按 6s 提交，永远判无效
+    KD_TIME_SCALE: '0.01',
     KD_MOCK_WINDOW: opts.window || 'open',
     KD_MOCK_STATS: opts.stats || '',
     KD_MOCK_STUDENT: 'E2E0000001',
@@ -90,7 +106,9 @@ async function withStack(opts, fn) {
   mock.stderr.on('data', (c) => mockOut.push(String(c)));
 
   const app = spawn(process.execPath, [path.join(ROOT, 'server.js')], {
-    env: { ...process.env, PORT: String(APP_PORT), KD_BASE: MOCK, KD_STATE_FILE: stateFile, KD_SIGN_SECRET: 'mock-secret-for-local-test-only' },
+    env: { ...process.env, PORT: String(APP_PORT), KD_BASE: MOCK, KD_STATE_FILE: stateFile, KD_SIGN_SECRET: 'mock-secret-for-local-test-only',
+      // 真实计时在验收里压缩到 1%：等 1.2s 而不是 120s；上报的 duration 不变
+      KD_TIME_SCALE: '0.01', KD_TICK_MS: '300' },
     stdio: ['ignore', 'pipe', 'pipe'], cwd: ROOT,
   });
   const appOut = [];
@@ -219,9 +237,11 @@ async function groupA() {
       m && m.slice(0, 3));
     // 7. 跑步回放进度条（静态）：这些名字只活在 index.html 里，
     //    渲染分支被删、或宽度回到写死值，这里必红。
-    check('A7 index.html · 回放函数 paintReplay 定义存在', html.includes('function paintReplay()'));
-    check('A8 index.html · 1 秒 tick 真的调用了 paintReplay()（不是只定义不用）',
-      html.includes('paintReplay(); }, 1000)'));
+    check('A7 index.html · 实时进度函数 paintLive 定义存在', html.includes('function paintLive()'));
+    check('A8 index.html · 1 秒 tick 真的调用了 paintLive()（不是只定义不用）',
+      html.includes('paintLive(); }, 1000)'));
+    check('A8b index.html · 进度由服务端 session.startedAt/submitAt 驱动，不再本地回放',
+      html.includes('session.startedAt') && html.includes('session.submitAt') && !html.includes('function paintReplay'));
     check('A9 index.html · .task-progress>span 不再写死 width:35%（宽度只能由 JS 给）',
       html.includes('height:100%;width:0;') && !html.includes('width:35%'));
     check('A10 index.html · 里程行 data-role="pace" 与回放小字 data-role="replay-note" 都存在',
@@ -239,10 +259,19 @@ async function groupB() {
     const run = await postJson(APP + '/run', {
       distanceKm: 1.2, durationSec: 600, confirmToken: cf.body && cf.body.confirmToken,
     });
-    check('B1 校园跑全链路提交成功(200)', run.status === 200 && run.body && run.body.ok,
+    check('B1 校园跑建会话成功(200，返回 started 与 submitAt)',
+      run.status === 200 && run.body && run.body.ok && run.body.started === true && run.body.sessionId != null,
       { status: run.status, body: run.body });
     check('B2 返回 sessionId 且类型为 CAMPUS',
       run.body && run.body.sessionId != null && run.body.runType === 'CAMPUS', run.body);
+    check('B2b 到点时刻 = 开始 + duration（真实计时，非零等待）',
+      run.body && run.body.submitAt - run.body.startedAt >= 1000,
+      run.body && { wait: run.body.submitAt - run.body.startedAt });
+    // 等调度器把会话提交完，后续断言才有记录可查
+    const done = await waitSessionDone(20000);
+    check('B2c 会话在到点后自动提交并清空',
+      done && !done.session && (done.runs || []).length >= 1,
+      done && { session: done.session, runs: (done.runs || []).length });
 
     // 3. /records 字段映射 —— 本次改动的核心。
     //    这里断言平台真字段名而不是前端当初编的名字；一旦前端/后端又回退，必红。
@@ -301,18 +330,20 @@ async function groupB() {
     const runLog = (await mockLog()).data.requests.find((r) => r.method === 'POST' && /\/finish$/.test(r.path));
     let firstPt = null;
     try { firstPt = JSON.parse(runLog.body).routeData[0]; } catch { /* 已在断言里报 */ }
-    check('B27 轨迹首点落在路线 62 的环上（与旧路线 6 首点 30.0000000/120.0000000 不同）',
-      firstPt && Math.abs(firstPt.latitude - 30.0000000) > 0.005 && Math.abs(firstPt.longitude - 120.0000000) > 0.005,
+    check('B27 轨迹首点落在路线 62 的环上（与旧路线首点 30.0000/120.0000 不同）',
+      firstPt && Math.abs(firstPt.latitude - 30.0) > 0.005 && Math.abs(firstPt.longitude - 120.0) > 0.005,
       firstPt);
     // 18. 回放的三条不变量：起点取落定时刻、失败不回放、宽度按已过时间重算
-    check('B21 index.html · 回放起点取落定时刻（finishedAt 或 runs[].at）',
+    check('B21 index.html · 落定记录仍按 finishedAt / runs[].at 归一',
       /settledFromSchedule/.test(html) && /settledFromRun/.test(html));
-    check('B22 index.html · 失败任务不回放（pace 行保持 hidden）',
+    check('B22 index.html · 失败任务不显示进度（pace 行保持 hidden）',
       /current.status !== 'failed'/.test(html));
-    check('B23 index.html · 进度宽度按「已过时间 / durationSec」重算（刷新后接同一时间轴）',
-      html.includes('(Date.now() - replay.settledAt) / total'));
+    check('B23 index.html · 进度宽度按「已过时间 / 会话总时长」重算（刷新后接同一时间轴）',
+      html.includes('(Date.now() - live.startedAt) / total'));
     check('B24 index.html · 宽度格式化为两位小数百分比（0.00% ~ 100.00%）',
       html.includes("(frac * 100).toFixed(2) + '%'"));
+    check('B28 index.html · 进行中的会话优先展示（session 分支先于 pending）',
+      /const current = sessionAcc/.test(html));
   });
 
   // 降级段：平台统计取不到 → 不得回落本地条数
@@ -320,6 +351,7 @@ async function groupB() {
   await withStack({ window: 'open', stats: 'empty' }, async () => {
     const cf = await postJson(APP + '/confirm', { distanceKm: 1.2, durationSec: 600 });
     await postJson(APP + '/run', { distanceKm: 1.2, durationSec: 600, confirmToken: cf.body && cf.body.confirmToken });
+    await waitSessionDone(20000);
     const rec = await req(APP + '/records');
     const d = rec.body || {};
     check('B18 统计取不到时 stats 为 null（不塌成假数据）', d.stats === null, { stats: d.stats });
@@ -414,7 +446,7 @@ async function groupC() {
 }
 
 (async () => {
-  console.log('酷动自托管 · 端到端验收（零真实提交，全部指向本地假平台）');
+  console.log('校园跑自托管 · 端到端验收（零真实提交，全部指向本地假平台）');
   try {
     await groupA();
     await groupB();

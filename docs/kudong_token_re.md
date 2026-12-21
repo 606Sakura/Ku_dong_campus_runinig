@@ -1,4 +1,4 @@
-# kudong_token.exe 逆向笔记 ★绑定码格式已确认
+# 取码工具 逆向笔记 ★绑定码格式已确认
 
 > 样本：`<样本程序路径>`（不随本仓库分发）
 > 方法：REA MCP `inspect_managed_artifact` + `inspect_managed_members`（IL 锚点）+ 手工解析 PE CLI metadata `#US` 用户字符串堆
@@ -23,13 +23,13 @@
 | 元数据 | `#~` 3216B，`#Strings` 3740B，`#US` 2056B，`#Blob` 1468B |
 | 规模 | 9 TypeDef / 36 MethodDef / 49 Field / 163 MemberRef |
 | 引用 | mscorlib, System.Windows.Forms, System.Drawing, System.Core, System |
-| 入口 | `0x06000001 KudongTokenTool::Main`（`[STAThread]`） |
+| 入口 | `0x06000001 TokenTool::Main`（`[STAThread]`） |
 
 **是 .NET WinForms 程序，不是 pyinstaller / 不是加壳。** 早先「UTF-16 字符串提取出现乱序交错」是误判 —— 那是把整个文件按 UTF-16 强解得到的假象，`#US` 堆解析后字符串完全正常。
 
 类型清单：
 ```
-KudongTokenTool   主逻辑（Main / EnsureDesktopShortcut / ScanAndExtractContexts / Extract + 4 个 P/Invoke）
+TokenTool   主逻辑（Main / EnsureDesktopShortcut / ScanAndExtractContexts / Extract + 4 个 P/Invoke）
 MBI               MEMORY_BASIC_INFORMATION（VirtualQueryEx 用）
 Result            {string Token; string DeviceId; string Fp}
 MainForm          UI（MakeCard / CopyText / OnStart / 一堆控件）
@@ -89,7 +89,7 @@ RoundButton       自绘圆角按钮
 
 ### 3.2 内存遍历
 
-`KudongTokenTool::ScanAndExtractContexts`：
+`TokenTool::ScanAndExtractContexts`：
 
 ```
 VirtualQueryEx 遍历地址空间
@@ -101,9 +101,9 @@ ReadProcessMemory 分块读入
 逐窗口（步长 400）匹配正则
 ```
 
-失败文案（同源证据）：`未找到微信进程…` / `未找到微信` / `内存中未找到酷动校园数据…` / `未找到数据` / `找到小程序数据但未能提取 token…` / `提取失败`
+失败路径与成功路径共用同一套扫描逻辑，只是没命中正则；本文不复述第三方程序的具体文案。
 
-### 3.3 五条正则（`KudongTokenTool::Extract`，逐字）
+### 3.3 五条正则（`TokenTool::Extract`，逐字）
 
 五条 `ldstr` + `newobj Regex`，偏移 1/13/25/37/49，对应 `#US`：
 
@@ -126,10 +126,10 @@ ReadProcessMemory 分块读入
 ### 3.4 其余用户可见文案（`#US`）
 
 ```
-酷动校园绑定码获取工具 / 酷动助手.lnk / WScript.Shell
+<工具名> / <快捷方式名>.lnk / WScript.Shell
 ① 仅读取本机微信进程内存，不联网、不上传任何数据；已自动在桌面创建快捷方式
 杀毒软件如提示误报，请选择「信任 / 允许运行」
-点击开始后，在电脑微信里打开「酷动校园」小程序并停在首页
+点击开始后，在电脑微信里打开「校园跑小程序」小程序并停在首页
 首次使用建议先在小程序面板里删除它，再重新搜索打开，触发全新登录
 查找微信进程 / 扫描微信内存 / 提取 token 信息 / 生成并复制绑定码
 ✓ 提取成功，绑定码已复制到剪贴板 / 复制绑定码 / 复制 Token / 约 10~60 秒

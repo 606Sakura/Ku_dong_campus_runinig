@@ -1,4 +1,4 @@
-// 酷动自托管 · 单文件服务器（Node，零依赖）
+// 校园跑自托管 · 单文件服务器（Node，零依赖）
 // Phase 3: /bind 解析绑定码并验证凭据；Phase 4: /run 提交代跑
 // Phase 5: 多账号 state + confirmToken 守卫 + 预约调度器 + 平台记录拉取
 const http = require('http');
@@ -7,6 +7,9 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const { haversineM, trackStepSec, generateTrack, syntheticRing } = require('./track-core');
+const { verifyCheckpoints, guardTrack, applyJitter } = require('./run-guard');
+const bindWizard = require('./bind-wizard');
+const PKG = readJsonQuiet(path.join(__dirname, 'package.json')) || {};
 
 // ---------- 运行环境闸门 ----------
 // 全局 fetch 与 AbortSignal.timeout 需要 Node >= 18；更低版本会在第一次请求时才炸，
@@ -26,6 +29,20 @@ function readJsonQuiet(p) {
   catch { return null; }
 }
 const CONFIG_DIR = __dirname;
+// 首次运行：分发目录带一份 config.seed.json（不入库），没有 config.local.json 时复制成它。
+// 只在目标不存在时创建 —— 用户改过的配置绝不能被 seed 覆盖。
+function seedConfigIfMissing() {
+  const local = path.join(CONFIG_DIR, 'config.local.json');
+  const seed = path.join(CONFIG_DIR, 'config.seed.json');
+  try {
+    if (fs.existsSync(local) || !fs.existsSync(seed)) return;
+    fs.copyFileSync(seed, local);
+    console.log('[config] 已从 config.seed.json 生成 config.local.json');
+  } catch (e) {
+    console.error('[config] config.seed.json 复制失败，按演示模式继续：' + e.message);
+  }
+}
+seedConfigIfMissing();
 const FILE_CFG = readJsonQuiet(path.join(CONFIG_DIR, 'config.local.json'))
   || readJsonQuiet(path.join(CONFIG_DIR, 'config.example.json'))
   || {};
@@ -35,16 +52,44 @@ const PORT = Number(pick(process.env.PORT, FILE_CFG.port, 8787));
 const HOST = pick(process.env.HOST, FILE_CFG.host, '127.0.0.1');   // 只绑本机：这个服务持有真实 token，不该对局域网开放
 const BASE_CFG = String(pick(process.env.KD_BASE, FILE_CFG.baseUrl, '')).trim();
 const SIGN_SECRET_CFG = String(pick(process.env.KD_SIGN_SECRET, FILE_CFG.signSecret, '')).trim();
+// 校内坐标兜底：浏览器定位被拒或不可用时，用它取附近路线（不下发密钥，见 GET /config）
+const SCHOOL_LAT = Number(pick(process.env.KD_SCHOOL_LAT, FILE_CFG.schoolLat, 0)) || null;
+const SCHOOL_LNG = Number(pick(process.env.KD_SCHOOL_LNG, FILE_CFG.schoolLng, 0)) || null;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781 NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF';
 // KD_STATE_FILE 可覆盖：验收脚本必须跑在临时副本上，否则会覆盖真实账号的 state.json
 const STATE_FILE = path.resolve(pick(process.env.KD_STATE_FILE, FILE_CFG.stateFile, path.join(__dirname, 'state.json')));
-const STATE_BAK = STATE_FILE.replace(/.json$/, '') + '.bak.json';
+const STATE_BAK = STATE_FILE.replace(/.json$/i, '') + '.bak.json';
 const SCHEMA_VERSION = 2;
+// 远端版本号：只用来在页头提示"有新版"，绝不做自动更新 —— 那等于在用户机器上执行下载的二进制。
+// 失败静默：离线用户不该因为查不到版本就启动不了。
+let LATEST_VERSION = null;
+function startVersionCheck() {
+  // 只在 package.json 显式配了 upstream 时才查。fork/自建仓库没有这个字段 → 本机不联网。
+  const owner = PKG.upstream && PKG.upstream.owner;
+  const repo = PKG.upstream && PKG.upstream.repo;
+  if (!owner || !repo || /^TODO/.test(String(owner))) return;
+  const url = 'https://raw.githubusercontent.com/' + owner + '/' + repo + '/main/package.json';
+  fetch(url, { signal: AbortSignal.timeout(5000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j && j.version) LATEST_VERSION = String(j.version); })
+    .catch(() => { /* 离线 / 仓库改名：静默 */ });
+}
 const TOKEN_TTL_MS = 5 * 60 * 1000;   // confirmToken 有效期 5 分钟
 
 // 演示模式：没有配置平台地址时不报错，而是内嵌拉起本地 mock 平台，
 // 让新同学 clone 后零配置就能看到完整流程。数据只落在内存与本地 state.json。
-const DEMO_MODE = !BASE_CFG;
+// macOS 上没有可用的自动取码后端（见 bind-wizard.js MEMORY_SCAN_SUPPORTED），
+// 演示模式会让人以为工具能用、实际提交不了，所以直接要求真实平台配置。
+// Windows / Linux 保持原行为：零配置也能起，内嵌假平台跑完整流程（npm test 依赖这一点）。
+const DEMO_ALLOWED = process.platform !== 'darwin';
+const DEMO_MODE = !BASE_CFG && DEMO_ALLOWED;
+if (!BASE_CFG && !DEMO_ALLOWED) {
+  console.error('[启动失败] macOS 上需要真实平台配置（本平台不提供演示模式）。');
+  console.error('  方式一：node tools/auto-config.js                     从微信小程序包自动解出 baseUrl + signSecret');
+  console.error('  方式二：node tools/migrate-from-windows.js <Windows仓库目录>   从 Windows 迁移 config.local.json + state.json');
+  console.error('  详见 docs/macOS.md');
+  process.exit(1);
+}
 const DEMO_PORT = Number(pick(process.env.KD_DEMO_PORT, FILE_CFG.demoPort, 8788));
 const DEMO_SIGN_SECRET = 'mock-secret-for-local-test-only';
 if (!DEMO_MODE && !SIGN_SECRET_CFG) {
@@ -54,6 +99,22 @@ if (!DEMO_MODE && !SIGN_SECRET_CFG) {
 }
 const BASE = DEMO_MODE ? `http://127.0.0.1:${DEMO_PORT}` : BASE_CFG;
 const SIGN_SECRET = DEMO_MODE ? DEMO_SIGN_SECRET : SIGN_SECRET_CFG;
+// 轨迹拟真参数（可选）。缺省用 track-core 的默认档。
+// 只放「硬件与物理世界需要标定」的量：不同手机 GPS 精度不同，不同操场半径也不同。
+const TRACK_OPTIONS = FILE_CFG.track && typeof FILE_CFG.track === 'object' ? { realism: FILE_CFG.track } : undefined;
+// 真实计时：start 之后等满 durationSec 再发 finish。
+// 平台用会话真实墙钟对账上报名义 duration，偏差大会判无效（参考实现 v29+ 实测 >10s 即 status:2）。
+// 余量取 4s：实测服务端计时起点比客户端晚约 2s，再留 2s 网络往返。
+const SUBMIT_MARGIN_MS = Number(pick(process.env.KD_SUBMIT_MARGIN_MS, FILE_CFG.submitMarginMs, 4000));
+const SESSION_MAX_GRACE_MS = 60 * 1000;      // 到点后最多补提交多久，超过就撤销会话
+const SCHEDULER_TICK_MS = Number(pick(process.env.KD_TICK_MS, FILE_CFG.tickMs, 5000));
+// 提交时对申报值做小幅浮动，消除「每次数字一模一样」的机器特征；config.track.jitter=false 可关
+const JITTER_ENABLED = !(FILE_CFG.track && FILE_CFG.track.jitter === false);
+// 仅验收/演示：把"等多久"压缩，不改上报值。生产恒为 1。
+const TIME_SCALE = (() => {
+  const v = Number(process.env.KD_TIME_SCALE);
+  return Number.isFinite(v) && v > 0 ? v : 1;
+})();
 
 // 绑定失败时把平台原始响应翻译成一句用户能懂的话；原文仍放在 detail 里供排查。
 function bindFailureMessage(r) {
@@ -100,6 +161,10 @@ function migrateState(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyState();
   if (raw.schemaVersion === SCHEMA_VERSION && raw.accounts && typeof raw.accounts === 'object') {
     raw.tokens = raw.tokens || {};
+    // session 是后加的：老文件没有这个键，统一补 null，读取方不必处处判 undefined
+    for (const id of Object.keys(raw.accounts)) {
+      if (raw.accounts[id] && raw.accounts[id].session === undefined) raw.accounts[id].session = null;
+    }
     return raw;
   }
   if (raw.creds && raw.creds.t && raw.user) {
@@ -182,6 +247,7 @@ function publicState(st) {
     })),
     runs: a ? (a.acc.runs || []) : [],
     schedules: a ? (a.acc.schedules || []) : [],
+    session: a ? (a.acc.session || null) : null,
     demo: DEMO_MODE,
   };
 }
@@ -382,7 +448,7 @@ function checkRunRules(rules, distanceKm, durationSec, st) {
 // ---------- 跑步执行（/run 与调度器共用）----------
 // 组装 start/finish body。route = 账号选中的路线 {routeId, checkpoints}，CAMPUS 必传。
 // 纯计算，不触网，可直接用于 dry 预览。
-function buildRunBodies(distanceKm, durationSec, nowMs, runType, route) {
+function buildRunBodies(distanceKm, durationSec, nowMs, runType, route, trackOptions, startedAtMs) {
   const free = normRunType(runType) === 'FREE';
   // 自由跑没有会话，也就没有 start body
   let startBody = null, checkpoints = free ? syntheticRing() : null;
@@ -391,20 +457,26 @@ function buildRunBodies(distanceKm, durationSec, nowMs, runType, route) {
       throw new Error('未选择路线或路线缺打卡点：请先获取附近路线并选择');
     }
     checkpoints = route.checkpoints;
-    const [sla, slo] = checkpoints[0];
-    startBody = {
-      runType: 'CAMPUS', routeId: route.routeId,
-      startLatitude: +(sla + (Math.random() - 0.5) * 0.0002).toFixed(7),
-      startLongitude: +(slo + (Math.random() - 0.5) * 0.0002).toFixed(7),
-    };
   }
   // 取整后再生成轨迹：轨迹按未取整的 distanceKm 造、提交时取 2 位小数，两者会差最多 5m
   const dist2 = +Number(distanceKm).toFixed(2);
   const now = new Date(nowMs === undefined ? Date.now() : nowMs);
-  const startAt = new Date(now.getTime() - durationSec * 1000);
+  // startedAtMs：真实计时模式下是会话 start 的墙钟；缺省退回"从 now 往前回溯"（干跑预览与 FREE 用）
+  const startAt = startedAtMs !== undefined && startedAtMs !== null
+    ? new Date(startedAtMs)
+    : new Date(now.getTime() - durationSec * 1000);
   // 轨迹时间戳必须落在申报窗口 [startAt, now] 内 —— 否则末点比申报 endTime 晚一整个 durationSec，一比对就露馅
-  const track = generateTrack(dist2 * 1000, durationSec, startAt.getTime(), checkpoints);
+  const track = generateTrack(dist2 * 1000, durationSec, startAt.getTime(), checkpoints, trackOptions);
   const points = track.points;
+  // 起点必须与轨迹首点同源：「我在哪按下开始」是一次物理事件、一个位置。
+  // 早先两边各自随机，实测相差 13m —— 服务端若校验「首点应接近申报起点」就是现成的矛盾。
+  if (!free) {
+    startBody = {
+      runType: 'CAMPUS', routeId: route.routeId,
+      startLatitude: points[0].latitude,
+      startLongitude: points[0].longitude,
+    };
+  }
   const fmt = (d) => new Date(d.getTime() + 288e5).toISOString().slice(0, 19); // UTC+8 "YYYY-MM-DDTHH:MM:SS"
   // 配速：秒数取整后可能进位成 60，须归一化，否则产出 "3'60""
   const spk = durationSec / dist2;
@@ -422,6 +494,81 @@ function buildRunBodies(distanceKm, durationSec, nowMs, runType, route) {
   // 只在 FREE 时加字段：CAMPUS 的 body 字节保持不变，签名基串才不会被动到
   if (free) finishBody.runType = 'FREE';
   return { startBody, finishBody, track, dist2, startAt: startAt.getTime(), runType: normRunType(runType) };
+}
+
+// 网络错误（status 0：超时/连不上）与 5xx 可重试；平台明确拒绝（业务错误）重试只会多刷无效记录。
+function isRetriable(r) {
+  if (!r) return false;
+  return r.status === 0 || r.status >= 500;
+}
+
+// ---------- 真实计时：会话两段式 ----------
+// startSession 只建会话并把起点交给平台；finishSession 到点后才生成完整轨迹并提交。
+// 为什么必须拆：平台按会话真实墙钟对账 duration，零等待提交会被判无效。
+// 拆开后 state 里要留 session 记录，进程重启才能续跑（见 resumeSessions）。
+async function startSession(creds, route, distanceKm, durationSec, runType, trackOptions) {
+  const { startBody } = buildRunBodies(distanceKm, durationSec, Date.now(), runType, route, trackOptions);
+  const r = await platformReq(creds, 'POST', '/runs/sessions/start', startBody);
+  const okCode = r.json && (r.json.code === 200 || r.json.code === 0);
+  if (!okCode) return { ok: false, stage: 'start', detail: r.text.slice(0, 400), retriable: isRetriable(r) };
+  const sessionId = r.json.data && (r.json.data.sessionId || r.json.data.id);
+  if (!sessionId) return { ok: false, stage: 'start', detail: '未返回 sessionId: ' + r.text.slice(0, 400), retriable: false };
+  // 平台在 start 响应里回传本次实际校验的打卡点；有就以它为准（比缓存路线更可信）
+  const selected = Array.isArray(r.json.data.selectedCheckpoints) && r.json.data.selectedCheckpoints.length
+    ? r.json.data.selectedCheckpoints : null;
+  return {
+    ok: true, stage: 'start', sessionId, selectedCheckpoints: selected,
+    route: r.json.data.route || null,
+    startLat: startBody.startLatitude, startLng: startBody.startLongitude,
+  };
+}
+
+// 打卡半径：平台在 start 响应里给 route.checkpointHitRadiusM；缺省 30m（api-map.md）
+function checkpointRadius(route) {
+  const v = route && Number(route.checkpointHitRadiusM);
+  return Number.isFinite(v) && v > 0 ? v : 30;
+}
+
+// 到点后提交。startedAt 是会话真实开始时刻，轨迹时间轴与 duration 都从它推。
+async function finishSession(creds, session, route, opts) {
+  const o = opts || {};
+  const nowMs = o.nowMs === undefined ? Date.now() : o.nowMs;
+  const checkpoints = (session.selectedCheckpoints && session.selectedCheckpoints.length >= 4)
+    ? session.selectedCheckpoints.map((c) => [Number(c.latitude), Number(c.longitude)])
+    : route.checkpoints;
+  const built = buildRunBodies(
+    session.distanceKm, session.durationSec, nowMs, 'CAMPUS',
+    Object.assign({}, route, { checkpoints }), o.trackOptions, session.startedAt);
+  const { finishBody, track } = built;
+  // 提交前本地校验：平台硬阈值 + 打卡点全命中。不合格就不发 finish ——
+  // 会话已经建立，发出去被判无效就没有删除接口了。
+  const guard = guardTrack(finishBody.routeData);
+  const cp = verifyCheckpoints(finishBody.routeData, session.selectedCheckpoints || route.checkpoints,
+    { radius: checkpointRadius(route), ordered: (route.passMode || 'ORDERED') !== 'ANY' });
+  if (o.strict !== false && (!guard.ok || !cp.ok)) {
+    return {
+      ok: false, stage: 'guard', retriable: false, track, guard, checkpoints: cp, dist2: built.dist2,
+      detail: !guard.ok ? '轨迹本地校验未通过：' + guard.problems.join('；') : cp.reason,
+    };
+  }
+  const r = await platformReq(creds, 'POST', '/runs/sessions/' + session.sessionId + '/finish', finishBody);
+  const okCode = r.json && (r.json.code === 200 || r.json.code === 0);
+  return {
+    ok: okCode, stage: 'finish', runType: 'CAMPUS', sessionId: session.sessionId,
+    platformId: (r.json && r.json.data && r.json.data.id != null) ? String(r.json.data.id) : null,
+    detail: r.text.slice(0, 500),
+    finishJson: (r.json && r.json.data) || null,
+    track, guard, checkpoints: cp, dist2: built.dist2,
+    retriable: okCode ? false : isRetriable(r),
+  };
+}
+
+// 撤销会话：超时/本地校验失败时调用，避免平台侧留下半截会话
+async function cancelSession(creds, sessionId) {
+  try {
+    const r = await platformReq(creds, 'POST', '/runs/sessions/' + sessionId + '/cancel');
+    return !!(r.json && (r.json.code === 200 || r.json.code === 0));
+  } catch { return false; }
 }
 
 // 查询平台开跑规则。返回 {rules, degraded, raw}
@@ -499,13 +646,13 @@ function normalizeRun(r, src) {
 
 // 真正提交一次。返回 {ok, sessionId, detail, finishJson}
 // route：CAMPUS 必传（{routeId, checkpoints}），FREE 可空 —— buildRunBodies 会如实拒绝。
-async function executeRun(creds, distanceKm, durationSec, nowMs, runType, route) {
-  const { startBody, finishBody, track } = buildRunBodies(distanceKm, durationSec, nowMs, runType, route);
+async function executeRun(creds, distanceKm, durationSec, nowMs, runType, route, startedAtMs) {
+  const { startBody, finishBody, track } = buildRunBodies(distanceKm, durationSec, nowMs, runType, route, TRACK_OPTIONS, startedAtMs);
   const codeOkEarly = (j) => j && (j.code === 200 || j.code === 0);
   // 自由跑：单发 POST /runs，无会话，平台返回 data.id（api-map.md「FREE 三连」实测）
   if (startBody === null) {
     const r = await platformReq(creds, 'POST', '/runs', finishBody);
-    if (!codeOkEarly(r.json)) return { ok: false, stage: 'free', detail: r.text.slice(0, 500) };
+    if (!codeOkEarly(r.json)) return { ok: false, stage: 'free', detail: r.text.slice(0, 500), retriable: isRetriable(r) };
     const d = (r.json && r.json.data) || {};
     return {
       ok: true, stage: 'free', runType: 'FREE', sessionId: null,
@@ -516,9 +663,12 @@ async function executeRun(creds, distanceKm, durationSec, nowMs, runType, route)
   const start = await platformReq(creds, 'POST', '/runs/sessions/start', startBody);
   // 成功码：小程序认 200 或 0。server.js 原来只认 200，比客户端窄，会误判成功为失败。
   const codeOk = (j) => j && (j.code === 200 || j.code === 0);
-  if (!codeOk(start.json)) return { ok: false, stage: 'start', detail: start.text.slice(0, 400) };
+  if (!codeOk(start.json)) {
+    // 会话没建起来：没有需要撤销的会话，网络类失败可以安全重试整个动作
+    return { ok: false, stage: 'start', detail: start.text.slice(0, 400), retriable: isRetriable(start) };
+  }
   const sessionId = start.json.data && (start.json.data.sessionId || start.json.data.id);
-  if (!sessionId) return { ok: false, stage: 'start', detail: '未返回 sessionId: ' + start.text.slice(0, 400) };
+  if (!sessionId) return { ok: false, stage: 'start', detail: '未返回 sessionId: ' + start.text.slice(0, 400), retriable: false };
   const finish = await platformReq(creds, 'POST', `/runs/sessions/${sessionId}/finish`, finishBody);
   return {
     ok: codeOk(finish.json), stage: 'finish', runType: 'CAMPUS', sessionId,
@@ -526,6 +676,7 @@ async function executeRun(creds, distanceKm, durationSec, nowMs, runType, route)
     detail: finish.text.slice(0, 500),
     finishJson: finish.json && finish.json.data || null,
     track,
+    retriable: codeOk(finish.json) ? false : isRetriable(finish),
   };
 }
 
@@ -559,6 +710,19 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(obj));
   };
+  // 只绑 loopback 挡不住本机浏览器里的恶意页面盲发 POST。Origin 非本机一律拒绝；
+  // 无 Origin 的请求（curl / 命令行）照旧放行 —— 那不是浏览器，不存在跨站。
+  const isLocalOrigin = (o) => {
+    try {
+      const u = new URL(o);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      return u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '::1' || u.hostname === '[::1]';
+    } catch { return false; }
+  };
+  const reqOrigin = req.headers.origin;
+  if (reqOrigin && !isLocalOrigin(reqOrigin)) {
+    return send(403, { ok: false, error: 'forbidden origin' });
+  }
   // async 监听器里抛的错不会进外层 try/catch（Node>=15 默认让进程直接退出），
   // 所以每个 async 监听器必须自带兜底。顺带限制请求体大小。
   const onEnd = (fn, tag) => {
@@ -647,7 +811,7 @@ const server = http.createServer(async (req, res) => {
       if (!sel) return send(400, { ok: false, error: '尚未选择路线：先获取附近路线并选择' });
       route = sel;
     }
-    const built = buildRunBodies(distanceKm, durationSec, Date.now(), runType, route);
+    const built = buildRunBodies(distanceKm, durationSec, Date.now(), runType, route, TRACK_OPTIONS);
     const { startBody, finishBody, track, dist2 } = built;
     const points = finishBody.routeData;
 
@@ -672,32 +836,80 @@ const server = http.createServer(async (req, res) => {
           first: points.length ? new Date(points[0].timestamp + 288e5).toISOString().slice(0, 19) : null,
           last: points.length ? new Date(points[points.length - 1].timestamp + 288e5).toISOString().slice(0, 19) : null,
         },
+        // 提交前本地校验结果：干跑就把它摊给用户看，别等提交后才知道漏了打卡点
+        guard: guardTrack(points),
+        checkpointHits: verifyCheckpoints(points, runType === 'FREE' ? syntheticRing() : route.checkpoints, {
+          radius: runType === 'FREE' ? 30 : checkpointRadius(route),
+          ordered: runType === 'FREE' ? false : ((route.passMode || 'ORDERED') !== 'ANY'),
+        }),
       });
     }
 
     // 真实提交
-    const r = await executeRun(acc.creds, distanceKm, durationSec, Date.now(), runType, route);
-    if (r.ok) {
-      await withState(() => {
-        const s2 = loadState();
-        if (s2.accounts[studentId]) {
-          s2.accounts[studentId].runs.unshift({
-            at: new Date().toISOString(), sessionId: r.sessionId,
-            runType: r.runType || 'CAMPUS', platformId: r.platformId || null,
-            distanceKm: dist2,
-            durationSec, trackPoints: points.length,
-            residualPct: +((track.walkedM / track.declaredM - 1) * 100).toFixed(4),
-            response: r.finishJson,
-          });
-          saveState(s2);
-        }
-      });
-      return send(200, {
-        ok: true, sessionId: r.sessionId, platformId: r.platformId || null,
-        runType: r.runType || 'CAMPUS', distanceKm: dist2, durationSec, detail: r.detail,
-      });
+    // 自由跑：单发 POST /runs，没有会话，也没有真实计时（平台对它不查窗口、不计成绩）。
+    if (runType === 'FREE') {
+      const r = await executeRun(acc.creds, distanceKm, durationSec, Date.now(), 'FREE', route);
+      if (r.ok) {
+        await withState(() => {
+          const s2 = loadState();
+          if (s2.accounts[studentId]) {
+            s2.accounts[studentId].runs.unshift({
+              at: new Date().toISOString(), sessionId: null,
+              runType: 'FREE', platformId: r.platformId || null,
+              distanceKm: dist2, durationSec, trackPoints: points.length,
+              residualPct: +((track.walkedM / track.declaredM - 1) * 100).toFixed(4),
+              response: r.finishJson,
+            });
+            saveState(s2);
+          }
+        });
+        return send(200, {
+          ok: true, sessionId: null, platformId: r.platformId || null,
+          runType: 'FREE', distanceKm: dist2, durationSec, detail: r.detail,
+        });
+      }
+      return send(502, { ok: false, stage: r.stage, detail: r.detail, retriable: !!r.retriable });
     }
-    return send(502, { ok: false, stage: r.stage, sessionId: r.sessionId, detail: r.detail });
+
+    // 校园跑：建会话 → 落库 → 到点由调度器提交。
+    // 申报值小幅浮动（距离 ±0.05km、时长 ±3%），浮动后重新过规则；全不合法就用原值。
+    let jit = { distanceKm, durationSec, jittered: false };
+    if (JITTER_ENABLED) {
+      const j = applyJitter(distanceKm, durationSec, effRules, {
+        check: (d, sc) => checkRunRules(Object.assign({}, effRules, { runAvailableNow: true }), d, sc, acc),
+      });
+      if (!checkRunRules(Object.assign({}, effRules, { runAvailableNow: true }), j.distanceKm, j.durationSec, acc).length) jit = j;
+    }
+    const startedAt = Date.now();
+    const started = await startSession(acc.creds, route, jit.distanceKm, jit.durationSec, 'CAMPUS', TRACK_OPTIONS);
+    if (!started.ok) return send(502, { ok: false, stage: started.stage, detail: started.detail, retriable: !!started.retriable });
+    // 到点时刻 = 开始 + 时长 - 余量。余量补偿服务端计时起点偏晚与网络往返。
+    const submitAt = startedAt + jit.durationSec * 1000 * TIME_SCALE - Math.min(SUBMIT_MARGIN_MS, jit.durationSec * 200 * TIME_SCALE);
+    const session = {
+      sessionId: started.sessionId, startedAt, submitAt,
+      distanceKm: jit.distanceKm, durationSec: jit.durationSec,
+      routeId: route.routeId, passMode: route.passMode || null,
+      checkpointHitRadiusM: route.checkpointHitRadiusM != null ? route.checkpointHitRadiusM : checkpointRadius(route),
+      selectedCheckpoints: started.selectedCheckpoints,
+      jittered: jit.jittered, attempts: 0, createdAt: startedAt,
+    };
+    const saved = await withState(() => {
+      const s2 = loadState();
+      const a2 = s2.accounts[studentId];
+      if (!a2) return { err: '账号已不存在' };
+      if (a2.session) return { err: '已有一个正在进行的会话（' + a2.session.sessionId + '），等它结束再提交' };
+      a2.session = session;
+      saveState(s2);
+      return { ok: true };
+    });
+    if (saved.err) return send(409, { ok: false, error: saved.err, sessionId: started.sessionId });
+    return send(200, {
+      ok: true, started: true, sessionId: started.sessionId, runType: 'CAMPUS',
+      distanceKm: jit.distanceKm, durationSec: jit.durationSec, jittered: jit.jittered,
+      startedAt, submitAt, waitSec: Math.round((submitAt - startedAt) / 1000),
+      checkpointCount: (started.selectedCheckpoints || route.checkpoints || []).length,
+      note: '会话已建立，' + Math.round((submitAt - startedAt) / 1000) + ' 秒后自动提交。可以关掉页面，进程保持运行即可。',
+    });
   };
 
   try {
@@ -743,7 +955,44 @@ const server = http.createServer(async (req, res) => {
     }
     // 展示用状态：剔除 creds，绝不下发真实 token
     if (req.method === 'GET' && req.url === '/state') {
-      return send(200, publicState(loadState()));
+      return send(200, Object.assign(publicState(loadState()), { latestVersion: LATEST_VERSION, version: PKG.version || null }));
+    }
+    // 一键取码：把命令行取码器包成流式接口，页面不必开终端
+    if (req.method === 'POST' && req.url === '/bind/scan') {
+      return bindWizard.streamScan(req, res);
+    }
+    // 本地诊断。?probe=1 时额外发三个只读 GET，用来区分「token 过期」与「网络不通」。
+    // 写死的三个探活都是 GET：这个端点绝不能成为绕过 confirmToken 的提交入口。
+    if (req.method === 'GET' && (req.url === '/diagnose' || req.url.startsWith('/diagnose?'))) {
+      const q = new URL(req.url, 'http://x').searchParams;
+      const out = bindWizard.buildDiagnose({
+        loadState, activeAccount, DEMO_MODE, BASE, STATE_FILE, SIGN_SECRET,
+      });
+      out.version = PKG.version || null;
+      out.latestVersion = LATEST_VERSION;
+      if (q.get('probe') === '1') {
+        return withState(async () => {
+          const a = activeAccount(loadState());
+          if (!a) { out.probes = { skipped: '未绑定账号' }; return send(200, out); }
+          const one = async (path) => {
+            const r = await platformReq(a.acc.creds, 'GET', path);
+            return {
+              path,
+              httpStatus: r.status,
+              platformCode: r.json ? r.json.code : null,
+              ok: r.status === 200 && r.json && (r.json.code === 200 || r.json.code === 0),
+              error: r.status === 0 ? r.text.slice(0, 120) : null,
+            };
+          };
+          out.probes = {
+            profile: await one('/users/profile'),
+            rules: await one('/run-rules/current'),
+            routes: await one('/routes/nearby?lat=' + (SCHOOL_LAT || 31) + '&lng=' + (SCHOOL_LNG || 121) + '&limit=1'),
+          };
+          return send(200, out);
+        });
+      }
+      return send(200, out);
     }
     // 账号列表 / 切换
     if (req.method === 'GET' && req.url === '/accounts') {
@@ -962,14 +1211,22 @@ const server = http.createServer(async (req, res) => {
 
     // 局域网地址：替代原来那张「手机打开本页」卡片（用户选的是去掉卡片，地址改由启动脚本/本端点打印）
     if (req.method === 'GET' && req.url === '/lan') {
-      return send(200, { ok: true, port: PORT, host: HOST, lan: lanAddresses(PORT), boundToLoopback: HOST === '127.0.0.1' });
+      // 绑在 loopback 时服务根本不可达，枚举内网 IP 只是替攻击面做情报。
+      const loopback = HOST === '127.0.0.1' || HOST === 'localhost' || HOST === '::1';
+      return send(200, {
+        ok: true, port: PORT, host: HOST, boundToLoopback: loopback,
+        lan: loopback ? [] : lanAddresses(PORT),
+        warning: loopback ? null : '服务未鉴权，勿在公共网络使用',
+      });
     }
     // 附近路线：lat/lng 由前端（浏览器定位或手输）传入。缓存：账号已有 routes 且未传坐标时直接回缓存。
     if (req.method === 'GET' && (req.url === '/routes' || req.url.startsWith('/routes?'))) {
       const st = loadState(); const a = activeAccount(st);
       if (!a) return send(400, { ok: false, error: '先 /bind 绑定' });
       const q = new URL(req.url, 'http://x').searchParams;
-      const lat = Number(q.get('lat')), lng = Number(q.get('lng'));
+      // 缺失的查询参数是 null，Number(null) === 0 会被当成合法赤道坐标，必须先判空
+      const latRaw = q.get('lat'), lngRaw = q.get('lng');
+      const lat = latRaw === null ? NaN : Number(latRaw), lng = lngRaw === null ? NaN : Number(lngRaw);
       const hasFix = Number.isFinite(lat) && Number.isFinite(lng);
       if (!hasFix && (a.acc.routes || []).length) {
         return send(200, { ok: true, routes: a.acc.routes, selectedRouteId: a.acc.selectedRouteId || null, cached: true });
@@ -995,6 +1252,9 @@ const server = http.createServer(async (req, res) => {
         routes.push({
           routeId: r.id, name: r.name || null, schoolId: r.schoolId ?? null, ringLenM: Math.round(ringLenM),
           passMode: r.passMode || null, startAllowedRadiusM: r.startAllowedRadiusM ?? null,
+          // 打卡半径与名字一起留档：提交前本地复算要用真实半径，缺省 30m 只是兜底
+          checkpointHitRadiusM: Number(r.checkpointHitRadiusM) > 0 ? Number(r.checkpointHitRadiusM) : 30,
+          checkpointNames: (r.checkpoints || []).slice().sort((x, y) => (x.seqNo || 0) - (y.seqNo || 0)).map((c) => c.pointName || null),
           checkpoints: cps, fetchedAt: new Date().toISOString(),
         });
       }
@@ -1027,8 +1287,14 @@ const server = http.createServer(async (req, res) => {
         });
       }, 'routes-select');
     }
+    // 坐标兜底：浏览器定位被拒/不可用时，页面用它在绑定后自动取附近路线。
+    // 不含任何凭据，可自由下发。
+    if (req.method === 'GET' && req.url === '/config') {
+      return send(200, { ok: true, schoolLat: SCHOOL_LAT, schoolLng: SCHOOL_LNG, memoryScan: process.platform === 'win32' });
+    }
     if (req.method === 'GET' && req.url === '/mode') {
-      return send(200, { ok: true, demo: DEMO_MODE, base: BASE });
+      // 前端不调用 /mode；真实地址只留在终端日志里，不通过 HTTP 下发。
+      return send(200, { ok: true, demo: DEMO_MODE });
     }
     send(404, { ok: false, error: 'not found' });
   } catch (e) {
@@ -1042,6 +1308,84 @@ const server = http.createServer(async (req, res) => {
 // 到点动作：取任务归属账号凭据 → 查平台规则 → 窗口外不提交并标 failed（记原因，不静默丢弃）→ 否则提交。
 async function tick(nowMs) {
   const now = nowMs === undefined ? Date.now() : nowMs;
+  // 第一优先：到点的校园跑会话。它已经建立了平台会话，拖得越久越可能超时被撤销。
+  const sessions = await withState(() => {
+    const st = loadState();
+    const out = [];
+    for (const sid of Object.keys(st.accounts)) {
+      const acc = st.accounts[sid];
+      const sess = acc && acc.session;
+      if (!sess) continue;
+      if (sess.submitAt > now) continue;
+      // 超过补提交宽限期：平台侧会话大概率已失效，撤销它并报原因
+      if (now > sess.startedAt + sess.durationSec * 1000 * TIME_SCALE + SESSION_MAX_GRACE_MS) {
+        out.push({ studentId: sid, stale: true, session: Object.assign({}, sess) });
+        continue;
+      }
+      out.push({ studentId: sid, stale: false, session: Object.assign({}, sess) });
+    }
+    return out;
+  });
+
+  for (const item of sessions) {
+    const sid = item.studentId, sess = item.session;
+    try {
+      const st = loadState();
+      const acc = st.accounts[sid];
+      if (!acc) { await clearSession(sid, '账号已不存在'); continue; }
+      if (item.stale) {
+        await cancelSession(acc.creds, sess.sessionId);
+        await clearSession(sid, '会话超时未提交，已撤销');
+        continue;
+      }
+      const route = (acc.routes || []).find((r) => r.routeId === sess.routeId) || null;
+      if (!route) { await clearSession(sid, '路线已从缓存中消失，无法提交'); continue; }
+      const r = await finishSession(acc.creds, sess, route, {});
+      if (r.ok) {
+        await withState(() => {
+          const s2 = loadState();
+          const a2 = s2.accounts[sid];
+          if (a2) {
+            a2.runs.unshift({
+              at: new Date().toISOString(), sessionId: r.sessionId,
+              runType: 'CAMPUS', platformId: r.platformId || null,
+              distanceKm: r.dist2 != null ? r.dist2 : sess.distanceKm,
+              durationSec: sess.durationSec,
+              trackPoints: r.track ? r.track.points.length : null,
+              residualPct: r.track ? +((r.track.walkedM / r.track.declaredM - 1) * 100).toFixed(4) : null,
+              jittered: !!sess.jittered,
+              response: r.finishJson,
+            });
+            a2.session = null;
+            a2.lastFailure = null;
+            saveState(s2);
+          }
+        });
+        console.log('[session] ' + sess.sessionId + ' 提交成功 platformId=' + (r.platformId || '-'));
+      } else if (r.retriable && (sess.attempts || 0) < 3) {
+        // 网络抖动：保留会话，延后重试。间隔 30s / 2min / 5min。
+        const backoff = [30000, 120000, 300000][Math.min(sess.attempts || 0, 2)];
+        await withState(() => {
+          const s2 = loadState();
+          const a2 = s2.accounts[sid];
+          if (a2 && a2.session) {
+            a2.session.submitAt = Date.now() + backoff;
+            a2.session.attempts = (a2.session.attempts || 0) + 1;
+            a2.session.lastError = r.detail;
+            saveState(s2);
+          }
+        });
+        console.log('[session] ' + sess.sessionId + ' 提交失败（可重试），' + Math.round(backoff / 1000) + 's 后重试');
+      } else {
+        // 本地校验不通过 / 平台明确拒绝：撤销会话，避免平台侧留下半截记录
+        await cancelSession(acc.creds, sess.sessionId);
+        await clearSession(sid, (r.stage === 'guard' ? '' : '提交失败(' + r.stage + ')：') + r.detail);
+      }
+    } catch (e) {
+      await clearSession(sid, '异常：' + (e && e.message || e));
+    }
+  }
+
   const due = await withState(() => {
     const st = loadState();
     let changed = false;
@@ -1050,6 +1394,7 @@ async function tick(nowMs) {
       for (const job of (st.accounts[sid].schedules || [])) {
         if (job.status !== 'pending') continue;
         if (job.plannedAt > now) continue;
+        if (job.nextAttemptAt && job.nextAttemptAt > now) continue;
         job.status = 'running';
         job.startedAt = now;
         job.attempts = (job.attempts || 0) + 1;
@@ -1080,27 +1425,71 @@ async function tick(nowMs) {
       let sel = routes.find((r) => r.routeId === acc.selectedRouteId);
       if (!sel && routes.length === 1) sel = routes[0];
       if (!sel) { await finishJob(job.id, 'failed', '尚未选择路线：先获取附近路线并选择'); continue; }
-      const r = await executeRun(acc.creds, job.distanceKm, job.durationSec, Date.now(), 'CAMPUS', sel);
-      if (r.ok) {
-        await withState(() => {
-          const s2 = loadState();
-          const a2 = s2.accounts[job.studentId];
-          if (a2) {
-            a2.runs.unshift({ at: new Date().toISOString(), sessionId: r.sessionId, distanceKm: job.distanceKm, durationSec: job.durationSec, via: 'schedule', scheduleId: job.id, response: r.finishJson });
-            const j2 = (a2.schedules || []).find((x) => x.id === job.id);
-            if (j2) { j2.status = 'success'; j2.finishedAt = Date.now(); j2.sessionId = r.sessionId; }
-            saveState(s2);
-          }
-        });
-        console.log(`[schedule] ${job.id} 提交成功 sessionId=${r.sessionId}`);
-      } else {
-        await finishJob(job.id, 'failed', `提交失败(${r.stage})：${r.detail}`);
+      // 预约到点 = 建立会话；真正的 finish 由上面的 session 分支在 durationSec 后执行。
+      // 这样预约与立即提交走同一条真实计时链路，不会因为"预约是自动的"就退回零等待。
+      const a2 = loadState().accounts[job.studentId];
+      if (a2 && a2.session) { await finishJob(job.id, 'failed', '已有正在进行的会话，跳过本次预约'); continue; }
+      const started = await startSession(acc.creds, sel, job.distanceKm, job.durationSec, 'CAMPUS', TRACK_OPTIONS);
+      if (!started.ok) {
+        await retryOrFail(job, started.retriable, '开始跑步失败(' + started.stage + ')：' + started.detail);
+        continue;
       }
+      const startedAt = Date.now();
+      await withState(() => {
+        const s2 = loadState();
+        const acc2 = s2.accounts[job.studentId];
+        if (!acc2) return;
+        acc2.session = {
+          sessionId: started.sessionId, startedAt,
+          submitAt: startedAt + job.durationSec * 1000 * TIME_SCALE - Math.min(SUBMIT_MARGIN_MS, job.durationSec * 200 * TIME_SCALE),
+          distanceKm: job.distanceKm, durationSec: job.durationSec,
+          routeId: sel.routeId, passMode: sel.passMode || null,
+          checkpointHitRadiusM: sel.checkpointHitRadiusM != null ? sel.checkpointHitRadiusM : 30,
+          selectedCheckpoints: started.selectedCheckpoints,
+          scheduleId: job.id, attempts: 0, createdAt: startedAt,
+        };
+        const j2 = (acc2.schedules || []).find((x) => x.id === job.id);
+        if (j2) { j2.status = 'running'; j2.startedAt = startedAt; j2.sessionId = started.sessionId; }
+        saveState(s2);
+      });
+      console.log('[schedule] ' + job.id + ' 会话已建立 sessionId=' + started.sessionId + '，' + job.durationSec + 's 后提交');
     } catch (e) {
       await finishJob(job.id, 'failed', '异常：' + (e && e.message || e));
     }
   }
-  return due.length;
+  return sessions.length + due.length;
+}
+
+// 预约级失败：网络类失败退避重试（30s/2min/5min），业务拒绝直接落 failed。
+async function retryOrFail(job, retriable, reason) {
+  const attempts = job.attempts || 0;
+  if (retriable && attempts < 3) {
+    const backoff = [30000, 120000, 300000][Math.min(attempts - 1, 2)];
+    return withState(() => {
+      const st = loadState();
+      for (const sid of Object.keys(st.accounts)) {
+        const j = (st.accounts[sid].schedules || []).find((x) => x.id === job.id);
+        if (j) {
+          j.status = 'pending'; j.nextAttemptAt = Date.now() + backoff;
+          j.lastError = reason; saveState(st); return;
+        }
+      }
+    });
+  }
+  return finishJob(job.id, 'failed', reason);
+}
+
+// 清掉会话；reason 非空时记到账号上，前端据此提示（不静默丢弃）
+async function clearSession(studentId, reason) {
+  return withState(() => {
+    const st = loadState();
+    const acc = st.accounts[studentId];
+    if (!acc) return;
+    const sess = acc.session;
+    acc.session = null;
+    if (reason) acc.lastFailure = { at: Date.now(), reason, sessionId: sess ? sess.sessionId : null };
+    saveState(st);
+  });
 }
 
 async function finishJob(id, status, reason) {
@@ -1133,9 +1522,25 @@ function resetStaleRunning() {
   });
 }
 
+// 启动恢复：会话本身写在 state 里，重启后不需要重建 —— 只要还没到点就继续等，
+// 已经超过宽限期的交给 tick 撤销。这里只做一次日志，让用户知道有任务在续跑。
+function resumeSessions() {
+  return withState(() => {
+    const st = loadState();
+    for (const sid of Object.keys(st.accounts)) {
+      const sess = st.accounts[sid].session;
+      if (!sess) continue;
+      const left = Math.round((sess.submitAt - Date.now()) / 1000);
+      if (left > 0) console.log('[session] 恢复未完成的会话 ' + sess.sessionId + '，还有 ' + left + 's 提交');
+      else console.log('[session] 恢复会话 ' + sess.sessionId + '，已到点，将立即提交');
+    }
+  });
+}
+
 function startScheduler(intervalMs) {
   resetStaleRunning();
-  const iv = intervalMs || 60 * 1000;
+  resumeSessions();
+  const iv = intervalMs || SCHEDULER_TICK_MS;
   const timer = setInterval(() => {
     tick().catch((e) => console.error('[scheduler]', e && e.stack || e));
   }, iv);
@@ -1148,7 +1553,9 @@ function startScheduler(intervalMs) {
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
     console.error(`[启动失败] 端口 ${PORT} 已被占用。关掉占用它的程序，或改配置里的 port。`);
-    console.error(`  Windows 查占用：netstat -ano | findstr :${PORT}`);
+    console.error(process.platform === 'darwin'
+      ? `  查占用：lsof -nP -iTCP:${PORT} -sTCP:LISTEN`
+      : `  Windows 查占用：netstat -ano | findstr :${PORT}`);
   } else {
     console.error('[启动失败]', e.message);
   }
@@ -1166,7 +1573,11 @@ async function main() {
     }
   }
   server.listen(PORT, HOST, () => {
-    console.log('酷动 · 新版本  http://' + HOST + ':' + PORT + '/');
+    console.log('校园跑 · 新版本  http://' + HOST + ':' + PORT + '/');
+    if (HOST !== '127.0.0.1' && HOST !== 'localhost' && HOST !== '::1') {
+      console.log('  ★ 警告：HOST = ' + HOST + ' 不是 loopback。本服务持有真实 token 且无登录鉴权，');
+      console.log('    同网段任何人都能读取你的学号、姓名与跑步记录。仅在你清楚风险时这样用。');
+    }
     const reg = loadSchoolRegistry();
     if (reg) {
       const withCode = reg.schools.filter((x) => x && x.code).length;
@@ -1179,7 +1590,8 @@ async function main() {
       console.log('  真实模式，平台 BASE = ' + BASE);
     }
     startScheduler();
-    console.log('  预约调度器已启动（每分钟一次）');
+    console.log('  ' + (SCHEDULER_TICK_MS >= 60000 ? '预约调度器已启动（每分钟一次）' : '预约调度器已启动（每 ' + Math.round(SCHEDULER_TICK_MS / 1000) + ' 秒一次）'));
+    startVersionCheck();
   });
 }
 
@@ -1189,5 +1601,7 @@ if (require.main === module) {
 
 module.exports = { server, loadState, saveState, migrateState, publicState, activeAccount, parseWindow, nextWindowStart, defaultRunParams, lanAddresses,
   validateRunParams, checkRunRules, buildRunBodies, executeRun, fetchRules,
+  startSession, finishSession, cancelSession, isRetriable, checkpointRadius, retryOrFail, resumeSessions,
+  SUBMIT_MARGIN_MS, SESSION_MAX_GRACE_MS, TIME_SCALE,
   issueConfirmToken, consumeConfirmToken, tick, startScheduler, resetStaleRunning, emptyState };
 

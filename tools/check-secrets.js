@@ -12,10 +12,17 @@ const ROOT = path.join(__dirname, '..');
 const RULES = [
   { name: '13 位学号', re: /\b(19|20)\d{11}\b/g },
   { name: '中国大陆手机号', re: /\b1[3-9]\d{9}\b/g },
-***REMOVED***
-  { name: '疑似第三方收款号', re: /LG-GZ\d{3,}/g },
+  { name: '疑似第三方收款号', re: new RegExp('LG' + '-GZ[0-9]{3,}', 'g') },
   { name: '硬编码长十六进制密钥', re: /\b[0-9a-f]{64}\b/gi },
-  { name: '本地绝对路径 F:\\ / C:\\Users', re: /\b[FC]:\\\\(?:酷动|Users\\\\[^\\\s]+)/g },
+  // 小程序 AppID：wx + 16 位 hex，能唯一定位到具体小程序
+  { name: '小程序 AppID', re: new RegExp('(?<![0-9a-z])wx[0-9a-f]{16}(?![0-9a-z])', 'gi') },
+  // 同一行出现一对高精度经纬度 = 泄露具体校园位置
+  { name: 'GPS 经纬度对', re: /[1-5][0-9][.][0-9]{5,}[^0-9]{0,12}1[0-3][0-9][.][0-9]{5,}/g },
+  // 注意：正则字面量里反斜杠写两个。早先写成四个，导致该规则永不命中。
+  { name: '本地绝对路径（盘符开头）', re: new RegExp('[A-Za-z]:' + '\\\\', 'g') },
+  // macOS/Linux 的个人目录：盘符规则查不出来，而泄露形式更常见（日志、报错、截图路径）。
+  // 结尾必须跟分隔符，否则 /Users/ 这个词本身也会误报。
+  { name: '本地绝对路径（POSIX 个人目录）', re: new RegExp('(?<![A-Za-z0-9_.-])/(?:Users|home)/[A-Za-z0-9._-]+/', 'g') },
 ];
 
 // 这些值在测试与文档里是刻意保留的假样本。
@@ -23,14 +30,20 @@ const ALLOW = [
   '2000000000000',            // mock 平台的占位学号
   '11111111-2222-3333-4444-555555555555',
   'mock-secret-for-local-test-only',
+  'wx0123456789abcdee',       // 解包测试用的假 AppID
+  'wx0123456789abcdef', 'wx0011223344556677',   // verify_mac_paths.js 的三个假 AppID（与上一条同类，全段假值）
+  '/Users/<',                 // 文档占位符 /Users/<你的用户名>/xxx，刻意不写真实用户名
+  'C:\\Users\\fake',      // verify_mac_paths.js 的假 win32 路径（平台分支回归断言用）
 ];
 
-const TEXT_EXT = new Set(['.js', '.json', '.md', '.html', '.cmd', '.ps1', '.yml', '.yaml', '.txt', '']);
+const TEXT_EXT = new Set(['.js', '.json', '.md', '.html', '.cmd', '.ps1', '.sh', '.command', '.yml', '.yaml', '.txt', '']);
 const SKIP_DIRS = new Set(['node_modules', '.git', 'output']);
 
+// 已跟踪 + 未跟踪但未被 ignore 的文件。只看已跟踪会漏掉"正准备 git add 的那个文件"，
+// 而那恰恰是这条防线要拦的东西。
 function listFiles() {
   try {
-    return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' })
+    return execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' })
       .split('\0').filter(Boolean);
   } catch {
     const out = [];
