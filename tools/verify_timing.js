@@ -120,11 +120,16 @@ function seedState(session) {
     });
     const before = JSON.parse(fs.readFileSync(stateFile, 'utf8')).accounts.T0001.session;
     ok(before && before.sessionId === s3.sessionId, 'B2 会话已落盘（重启后不丢）');
-    await server.tick();
+    // 定时器不等上一轮 tick 结束就会再次触发；并发调用必须合并成同一轮，否则多个
+    // finish 同时发出，后到者收到「会话不存在」，会把先到者刚写好的本机记录路径搅乱。
+    await Promise.all([server.tick(), server.tick(), server.tick()]);
     const after = JSON.parse(fs.readFileSync(stateFile, 'utf8')).accounts.T0001;
     ok(after.session === null, 'B3 tick 到点后提交并清空会话', after.session);
     ok((after.runs || []).length === 1 && after.runs[0].sessionId === s3.sessionId,
       'B4 记账写入 runs（sessionId 对得上）', after.runs && after.runs.length);
+    const finishReqs = ((await req(MOCK + '/mock/log')).body.data.requests || [])
+      .filter((r) => r.method === 'POST' && /\/finish$/.test(r.path));
+    ok(finishReqs.length === 1, 'B6 并发触发的 tick 合并为同一轮（只发 1 次 finish）', { n: finishReqs.length });
     runs = (await req(MOCK + '/runs?page=1&size=10')).body;
     rec = runs && runs.data && runs.data.records && runs.data.records[0];
     ok(rec && rec.status === 1, 'B5 续跑提交的记录被判有效', rec && { status: rec.status });

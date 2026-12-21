@@ -99,6 +99,8 @@ async function withStack(opts, fn) {
     }
   }
   const stateFile = path.join(os.tmpdir(), `kd-e2e-state-${process.pid}-${Date.now()}.json`);
+  const failuresBefore = fail;
+  let threw = false;
   const mock = spawn(process.execPath, [path.join(ROOT, 'tools', 'mock-platform.js')],
     { env: mockEnv, stdio: ['ignore', 'pipe', 'pipe'], cwd: ROOT });
   const mockOut = [];
@@ -132,7 +134,16 @@ async function withStack(opts, fn) {
     const sel = await postJson(APP + '/routes/select', { routeId: 62 });
     if (!(sel.body && sel.body.ok)) throw new Error('选路线失败: ' + JSON.stringify(sel.body).slice(0, 200));
     return await fn({ mock, app, stateFile, mockOut, appOut });
+  } catch (e) {
+    threw = true;
+    throw e;
   } finally {
+    // 只在失败的这一段输出子进程日志：CI 上看不到 pipe 里的内容，缺少它就无法区分
+    // 「平台没收到」「服务抛异常」「提交可重试被延后」等情况。
+    if (threw || fail > failuresBefore) {
+      console.log('\n--- 本段失败时的服务日志（末尾）---\n' + appOut.join('').slice(-6000));
+      console.log('--- 本段失败时的假平台日志（末尾）---\n' + mockOut.join('').slice(-3000));
+    }
     kill();
     // 等端口真的释放：TIME_WAIT 不挡 bind，但进程未退会挡。最多等 3 秒。
     for (let i = 0; i < 20; i++) {
