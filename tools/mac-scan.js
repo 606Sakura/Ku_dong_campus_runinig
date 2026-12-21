@@ -19,9 +19,9 @@ const { RE_TOKEN_PREFIXED, RE_DEV_PREFIXED, RE_FP_PREFIXED } = require('../card-
 
 const NEEDLE = 'sunshine-run';
 const WINDOW = 400;                       // needle 前后各留多少字节给正则
-const LLDB_PY = path.join(__dirname, 'lldb-scan.py');
+const LLDB_PY = path.join(__dirname, 'lldb_scan.py');
 const PROCS = ['WeChatAppEx', 'Wechat', 'Weixin'];
-const PID_SCAN_TIMEOUT_MS = 60000;        // 单个进程的上限；总预算在 lldb-scan.py 里
+const PID_SCAN_TIMEOUT_MS = 60000;        // 单个进程的上限；总预算在 lldb_scan.py 里
 const ELEVATE_TIMEOUT_MS = 240000;        // 含用户输入密码的时间
 
 // 错误码表。要求是「准确错误码 + 明确退路」，不是让用户反复点。
@@ -163,7 +163,12 @@ function readCredsMac(opts) {
   const bases = o.bases || storageBases(o.home || os.homedir());
   const disk = probeDisk(bases, o);
   if (disk.t && disk.d) return { t: disk.t, d: disk.d, f: disk.f, source: 'disk' };
-  if (o.diskOnly) throw fail('NOT_FOUND');
+  if (o.diskOnly) {
+    throw Object.assign(
+      new Error('磁盘落盘数据中未找到凭据（--dry 模式仅探落盘，未附加微信进程）。'),
+      { kdCode: 'NOT_FOUND', kdExit: CODES.NOT_FOUND.exit },
+    );
+  }
 
   const lldb = lldbPath();
   if (!lldb) throw fail('NO_CLT');
