@@ -1294,7 +1294,18 @@ const server = http.createServer(async (req, res) => {
 // 平台上不存在「预约」概念（只有 sessions/start → finish），预约是本服务器自己拉起的定时任务。
 // 每分钟扫一次 state.json；状态全在磁盘，所以重启后能从磁盘恢复，无内存态。
 // 到点动作：取任务归属账号凭据 → 查平台规则 → 窗口外不提交并标 failed（记原因，不静默丢弃）→ 否则提交。
-async function tick(nowMs) {
+// 调度器每 KD_TICK_MS 触发一次，但一轮 tick 里的 finish 可能比间隔更慢（网络慢、
+// 轨迹生成慢）。若允许重入，多轮会同时看到同一个到点会话并重复发 finish；第一轮成功
+// 后其余轮收到业务错误，反而把刚写入的会话清掉，造成「平台已入库但本机无记录」。
+// 因此整轮 tick 单飞：进行中再被调用直接复用同一个 Promise，结束后下一轮才会开跑。
+let tickInFlight = null;
+function tick(nowMs) {
+  if (tickInFlight) return tickInFlight;
+  tickInFlight = runTick(nowMs).finally(() => { tickInFlight = null; });
+  return tickInFlight;
+}
+
+async function runTick(nowMs) {
   const now = nowMs === undefined ? Date.now() : nowMs;
   // 第一优先：到点的校园跑会话。它已经建立了平台会话，拖得越久越可能超时被撤销。
   const sessions = await withState(() => {
