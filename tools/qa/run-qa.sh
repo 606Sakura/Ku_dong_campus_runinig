@@ -88,6 +88,12 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 # ---- 起假平台 ----
+# ★ 计时压缩必须在起假平台之前 export：mock-platform.js 在模块加载时就读 KD_TIME_SCALE。
+#   与被测服务共用同一系数，否则 mock 按真实 600s 对账、永远判无效；1% 与 verify_e2e.js 一致。
+export KD_TIME_SCALE="0.01"
+export KD_TICK_MS="300"
+export KD_MOCK_TIME_TOLERANCE_SEC="10"
+export KD_MOCK_WINDOW="open"
 node "$REPO/tools/mock-platform.js" &
 MOCK_PID=$!
 node -e 'require(process.argv[1]+"/tools/lib/wait-ready.js").waitReady(process.argv[2], null, [], "假平台", 15000).catch(e=>{console.error(e.message);process.exit(1)})' \

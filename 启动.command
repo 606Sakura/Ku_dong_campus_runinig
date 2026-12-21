@@ -29,8 +29,9 @@ fi
 echo
 echo "  校园跑 · 自助工具"
 echo "  地址     : http://127.0.0.1:$PORT/"
-echo "  首次使用 : 打开页面，点「从剪贴板粘贴」填入绑定码"
-echo "             取码需先在 Windows 上完成，见 docs/macOS.md"
+echo "  首次使用 : 打开页面，点「一键读取微信信息」填入绑定码"
+echo "             会弹一次管理员密码（lldb 读取微信内存）；被拒就用粘贴/迁移"
+echo "             见 docs/macOS.md"
 echo "  注意     : 一次校园跑会等满时长后才自动提交，"
 echo "             在记录出现之前别关这个窗口。"
 echo "  停止     : 在这个窗口按 Ctrl+C"

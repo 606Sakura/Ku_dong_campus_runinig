@@ -10,15 +10,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        # 三平台 × Node 18/20：共享代码（server.js / bind-wizard.js / auto-config.js）改一处
+        # 就可能只在某个平台坏，只测两个系统会漏。
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [18, 20]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
 
       # 零依赖：没有 npm install 这一步。
       - name: 自检
         run: npm test
+
+      # macOS / Linux 上的双击脚本与 QA 驱动是 bash，Windows 的 npm test 覆盖不到它们的语法。
+      - name: shell 脚本语法（macOS / Linux）
+        if: runner.os != 'Windows'
+        run: |
+          for f in *.command *.sh tools/qa/*.sh; do
+            [ -e "$f" ] || continue
+            bash -n "$f" || { echo "语法错误：$f"; exit 1; }
+          done

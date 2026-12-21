@@ -60,6 +60,9 @@ function scanStream(proc) {
 async function readCreds() {
   const rawFile = argOf('--raw');
   if (rawFile) return grab(fs.readFileSync(rawFile, 'utf8'));
+  // macOS：进程内存要 task_for_pid + root，走 tools/mac-scan.js 的分层实现
+  // （先探小程序落盘数据，没命中再提权 lldb）。重试与错误码由那边负责。
+  if (process.platform === 'darwin') return require('./mac-scan.js').readCredsMac();
   // 三次尝试：微信会在切到前台时重写内存，单次扫不到多半是时机问题。
   // 每次重新 spawn，extract-token.ps1 每次执行都会重新枚举微信进程，重试不是空转。
   let lastErr = null;
@@ -83,14 +86,22 @@ async function readCreds() {
 }
 
 // 三次自动取码都失败后的手动兜底：把可复制的命令原样打出来，不要让用户去猜。
-// macOS 上没有取码后端（读微信进程内存需要 task_for_pid + root + entitlement），
-// 所以文案要指向粘贴流程，而不是让它去跑一个在本机根本跑不通的命令。
-// 三次自动取码都失败后的手动兜底：把可复制的命令原样打出来，不要让用户去猜。
-// macOS 上没有取码后端（读微信进程内存需要 task_for_pid + root + entitlement），
-// 所以文案要指向粘贴流程，而不是让它去跑一个在本机根本跑不通的命令。
-function writeFallbackHint() {
+// macOS 上按错误码分岔：附加被拒（PERMISSION）是平台限制，重试无用，直接导向粘贴/迁移。
+function writeFallbackHint(code) {
   const port = process.env.PORT || '8787';
   if (process.platform === 'darwin') {
+    if (code === 'PERMISSION') {
+      process.stderr.write(
+        '\n-- 这台微信不允许被附加（macOS hardened runtime），改用手动路径 --\n' +
+        '1) 在 Windows 上运行 node tools\\取绑定码.js，把输出的整串 Base64 复制过来\n' +
+        '2) 或整套迁移：node tools/migrate-from-windows.js <Windows仓库目录>\n' +
+        '3) 回到 http://127.0.0.1:' + port + '/ ，粘贴到「绑定码」框，点「连接身份」\n');
+      return;
+    }
+    if (code === 'USER_CANCEL') {
+      process.stderr.write('\n管理员授权被取消。再跑一次会重新弹密码框，或改用粘贴/迁移（见 docs/macOS.md）。\n');
+      return;
+    }
     process.stderr.write(
       '\n-- macOS 上请改用粘贴 --\n' +
       '1) 绑定码要在 Windows 上取：在那边运行 node tools\\取绑定码.js，复制输出的整串 Base64\n' +
@@ -109,7 +120,13 @@ function writeFallbackHint() {
 async function main() {
   let creds;
   try { creds = await readCreds(); }
-  catch (e) { process.stderr.write(e.message + '\n'); writeFallbackHint(); return 1; }
+  catch (e) {
+    const code = e && e.kdCode;
+    process.stderr.write(e.message + '\n');
+    if (code) process.stderr.write('KD_TOKEN_ERROR=' + code + '\n');
+    writeFallbackHint(code);
+    return e.kdExit || 1;
+  }
   if (!creds || !creds.t) {
     process.stderr.write('没提取到 token。请在小程序里退到首页再进一次（触发新的请求），然后重试。\n');
     writeFallbackHint();

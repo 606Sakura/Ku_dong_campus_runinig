@@ -1290,7 +1290,7 @@ const server = http.createServer(async (req, res) => {
     // 坐标兜底：浏览器定位被拒/不可用时，页面用它在绑定后自动取附近路线。
     // 不含任何凭据，可自由下发。
     if (req.method === 'GET' && req.url === '/config') {
-      return send(200, { ok: true, schoolLat: SCHOOL_LAT, schoolLng: SCHOOL_LNG, memoryScan: process.platform === 'win32' });
+      return send(200, { ok: true, schoolLat: SCHOOL_LAT, schoolLng: SCHOOL_LNG, memoryScan: bindWizard.MEMORY_SCAN_SUPPORTED });
     }
     if (req.method === 'GET' && req.url === '/mode') {
       // 前端不调用 /mode；真实地址只留在终端日志里，不通过 HTTP 下发。
