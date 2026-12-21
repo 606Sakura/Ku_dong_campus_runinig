@@ -429,6 +429,14 @@ const server = http.createServer((req, res) => {
   });
 });
 
+// 假平台会被被测服务通过 Node 内置 fetch（undici，空闲连接约 4s 关闭）反复调用。
+// HTTP Server 默认 keepAliveTimeout 只有 5s；计时验收又把一次 600s 会话压到约 4.9s 后
+// 由定时 tick 复用连接。在较慢的 macOS Node 18 runner 上，客户端/服务端可能同时判定连接
+// 到期，fetch 偶发 "other side closed"，tick 按可重试错误把提交延后 30s，超过测试等待窗口。
+// mock 是本地测试服务，让空闲连接保留一分钟，避开这个压在 5s 边界上的假阴性。
+server.keepAliveTimeout = 60_000;
+server.headersTimeout = 65_000;
+
 function shutdown() {
   console.log(`\n[mock] 关闭。累计请求 ${state.requests.length} 次，验签通过 ${state.signOk}，失败 ${state.signFail}`);
   server.close(() => process.exit(0));
