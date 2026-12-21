@@ -336,7 +336,7 @@ tools/qa/run-qa.sh                 # macOS / Linux
 │   ├── get-bind-code.js   取码入口的 ASCII 别名（供 .cmd / .command 调用）
 │   ├── extract-token.ps1  读微信内存的内联 P/Invoke（Windows）
 │   ├── mac-scan.js        macOS 分层取码：先探落盘，没命中提权 lldb 扫内存
-│   ├── lldb-scan.py       lldb 内嵌扫描命令（不含正则，只过滤 needle）
+│   ├── lldb_scan.py       lldb 内嵌扫描命令（不含正则，只过滤 needle）
 │   ├── verify_*.js        自检脚本
 │   ├── 校验多校.js        多校绑定码校验
 │   ├── check-secrets.js   敏感信息扫描

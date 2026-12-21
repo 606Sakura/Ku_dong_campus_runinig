@@ -6,7 +6,7 @@
 #
 # 附加会把进程暂停，扫完必须 Detach，否则微信会一直卡住。
 
-import struct
+import lldb
 
 NEEDLE = b"sunshine-run"
 CHUNK = 4 << 20          # 4MB，与 ps1 的 -ChunkKB 4096 对齐
@@ -27,28 +27,30 @@ def _windows(data):
 
 def _scan(process, target):
     err = lldb.SBError()
+    region = lldb.SBMemoryRegionInfo()
     addr = 0
     total = 0
     limit = 1 << 63
     while addr < limit and total < BUDGET:
-        region = process.GetMemoryRegionInfo(lldb.SBAddress(addr, target))
-        if not region.IsValid():
+        reg_err = process.GetMemoryRegionInfo(addr, region)
+        if reg_err.Fail():
             break
         base = region.GetRegionBase()
         end = region.GetRegionEnd()
+        if end <= addr:      # 防死循环，与 ps1 的 next <= cursor 一致
+            break
         if region.IsReadable():
             pos = base
             while pos < end:
                 n = min(CHUNK, end - pos)
                 data = process.ReadMemory(pos, n, err)
-                if err.Success() and NEEDLE in data:
-                    yield _windows(data)
+                if err.Success() and data:
                     total += len(data)
+                    if NEEDLE in data:
+                        yield _windows(data)
                 pos += n
                 if total >= BUDGET:
                     break
-        if end <= addr:      # 防死循环，与 ps1 的 next <= cursor 一致
-            break
         addr = end
 
 

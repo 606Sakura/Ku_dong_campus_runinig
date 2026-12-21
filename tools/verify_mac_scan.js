@@ -9,11 +9,12 @@
 //   C. elevatedArgv 的 AppleScript 转义（路径带空格与引号时仍可回读）
 //   D. attachDenied 对真实 stderr 样本的判定
 //   E. scanSupported 三平台
-//   F. tools/lldb-scan.py 的形状约束（含 needle、含入口、不含正则）
+//   F. tools/lldb_scan.py 的形状约束与 macOS 实机 lldb 导入验证
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { spawnSync } = require('child_process');
 const mac = require('./mac-scan.js');
 const { makeCard, unmake } = require('../card-core.js');
 
@@ -128,16 +129,29 @@ ok(mac.scanSupported('darwin') === true, 'darwin 支持');
 ok(mac.scanSupported('win32') === true, 'win32 支持');
 ok(mac.scanSupported('linux') === false, 'linux 不支持');
 
-// ---------- F. lldb 脚本形状 ----------
-console.log('[F] tools/lldb-scan.py');
+// ---------- F. lldb 脚本形状与加载 ----------
+console.log('[F] tools/lldb_scan.py');
 {
-  const py = fs.readFileSync(path.join(__dirname, 'lldb-scan.py'), 'utf8');
+  const pyPath = path.join(__dirname, 'lldb_scan.py');
+  ok(mac.LLDB_PY === pyPath, 'mac.LLDB_PY 指向 lldb_scan.py', mac.LLDB_PY);
+  ok(!path.basename(pyPath).includes('-'), '模块文件名不含连字符（避免 lldb 拒绝导入）');
+  const py = fs.readFileSync(pyPath, 'utf8');
+  ok(/^import lldb\b/m.test(py), '显式 import lldb');
+  ok(py.includes('SBMemoryRegionInfo()') && py.includes('GetMemoryRegionInfo(addr, region)'), '按 SBProcess.GetMemoryRegionInfo(addr, region) 签名调用');
   ok(py.includes('sunshine-run'), '含 needle');
   ok(py.includes('__lldb_init_module'), '含 lldb 模块入口');
   ok(py.includes('command script add'), '注册了 kdscan 命令');
   ok(/finally:[\s\S]{0,80}Detach\(\)/.test(py), '扫描结束后必定 Detach（微信恢复运行）');
   ok(!/\[0-9a-f\]\{8\}-/.test(py), '脚本内不含 UUID 形态正则（提取只在 card-core.js）');
   ok(!/FindString|re\.compile|import re\b/.test(py), '脚本内不用正则');
+  if (process.platform === 'darwin') {
+    const lldb = mac.lldbPath();
+    if (lldb) {
+      const r = spawnSync(lldb, ['--batch', '-o', 'command script import "' + pyPath + '"', '-o', 'help kdscan'], { encoding: 'utf8', timeout: 15000 });
+      const combined = String(r.stdout || '') + String(r.stderr || '');
+      ok(r.status === 0 && combined.includes('Syntax: kdscan'), 'macOS lldb 实机成功导入并注册 kdscan 命令', combined.slice(0, 200));
+    }
+  }
 }
 
 // ---------- G. 编码链往返（复用 card-core，确保与新后端字段一致） ----------

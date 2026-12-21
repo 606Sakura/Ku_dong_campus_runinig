@@ -46,11 +46,14 @@ fi
 echo "[qa] playwright-cli = $CLI"
 
 # ---- 探测 chromium ----
-# macOS 的产物在 Chromium.app/Contents/MacOS/Chromium，不是 chrome.exe。
+# macOS 新版 Playwright 为 Google Chrome for Testing.app，老版为 Chromium.app；Linux 为 chrome-linux/chrome。
+# 用 find -L 跟随符号链接（例如 ~/Library/Caches/ms-playwright 软链到系统共享缓存目录）。
 if [ -z "$CHROME" ]; then
   for d in "$HOME/Library/Caches/ms-playwright" "$HOME/.cache/ms-playwright"; do
     [ -d "$d" ] || continue
-    CHROME="$(find "$d" -type f \( -name 'Chromium' -o -name 'chrome' -o -name 'headless_shell' \) -path '*MacOS*' 2>/dev/null | sort | tail -n 1)"
+    CHROME="$(find -L "$d" -type f \( -name 'Google Chrome for Testing' -o -name 'Chromium' -o -name 'chrome' \) \( -path '*MacOS*' -o -path '*chrome-linux*' \) 2>/dev/null | sort | tail -n 1)"
+    [ -n "$CHROME" ] && break
+    CHROME="$(find -L "$d" -type f \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) 2>/dev/null | sort | tail -n 1)"
     [ -n "$CHROME" ] && break
   done
 fi
@@ -58,9 +61,11 @@ fi
 echo "[qa] chromium = $CHROME"
 
 # ---- 运行时 config：模板 + 运行时探测到的 chromium 与 outputDir ----
+# BSD mktemp（macOS）要求 XXXXXX 必须在模板末尾，不能加 .json 后缀；改用临时目录避免碰撞。
 OUT_DIR="$QA_ROOT/output"
 mkdir -p "$OUT_DIR" || die "无法创建 $OUT_DIR"
-QA_CONFIG="$(mktemp "${TMPDIR:-/tmp}/kd-qa-cfg-XXXXXX.json")"
+QA_TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kd-qa-XXXXXX")" || die "无法创建临时目录"
+QA_CONFIG="$QA_TMP_DIR/qa-cfg.json"
 node -e '
 const fs = require("fs");
 const [tpl, chrome, outDir, dest] = process.argv.slice(1);
@@ -76,13 +81,10 @@ MOCK_PID=""
 APP_PID=""
 QA_STATE=""
 cleanup() {
+  [ -n "${CLI:-}" ] && node "$CLI" -s=qa close >/dev/null 2>&1 || true
   [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null
   [ -n "$MOCK_PID" ] && kill "$MOCK_PID" 2>/dev/null
-  [ -n "$QA_CONFIG" ] && rm -f "$QA_CONFIG"
-  # 连带清掉临时 state 与 server.js 自己写的 .bak.json
-  if [ -n "$QA_STATE" ]; then
-    rm -f "$QA_STATE" "${QA_STATE%.json}.bak.json"
-  fi
+  [ -n "${QA_TMP_DIR:-}" ] && rm -rf "$QA_TMP_DIR"
   echo "services stopped"
 }
 trap cleanup EXIT INT TERM
@@ -102,35 +104,38 @@ node -e 'require(process.argv[1]+"/tools/lib/wait-ready.js").waitReady(process.a
 # ---- 起被测服务 ----
 # ★ 同 run-qa.ps1 的铁律：KD_STATE_FILE 必须是临时副本。
 #    否则验收建的预约、提交的跑步会写进真实 state.json，而平台侧没有删除接口，一脏就是永久的。
-QA_STATE="$(mktemp "${TMPDIR:-/tmp}/kd-qa-state-XXXXXX.json")"
-node -e '
+QA_STATE="$QA_TMP_DIR/qa-state.json"
+NEED_SEED=0
+if [ -f "$REPO/state.json" ]; then
+  node -e '
 const fs = require("fs");
 const [seedPath, outPath] = process.argv.slice(1);
-if (fs.existsSync(seedPath)) {
-  const st = JSON.parse(fs.readFileSync(seedPath, "utf8"));
-  for (const k of Object.keys(st.accounts || {})) {
-    st.accounts[k].runs = [];
-    st.accounts[k].schedules = [];
-    // CAMPUS 提交需要已选路线（server.js 会如实拒绝无路线提交）。
-    // 注入一条 8 点虚构环，坐标与 mock-platform.js 的路线无关 —— QA 只断言轨迹不变量。
-    const cps = [];
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * 2 * Math.PI;
-      cps.push([31 + 0.0006 * Math.sin(a), 121 + 0.0008 * Math.cos(a)]);
-    }
-    st.accounts[k].routes = [{ routeId: 61, name: "QA环", checkpoints: cps, ringLenM: 590, passMode: "ANY", fetchedAt: new Date().toISOString() }];
-    st.accounts[k].selectedRouteId = 61;
+const st = JSON.parse(fs.readFileSync(seedPath, "utf8"));
+for (const k of Object.keys(st.accounts || {})) {
+  st.accounts[k].runs = [];
+  st.accounts[k].schedules = [];
+  // CAMPUS 提交需要已选路线（server.js 会如实拒绝无路线提交）。
+  // 注入一条 8 点虚构环，坐标与 mock-platform.js 的路线无关 —— QA 只断言轨迹不变量。
+  const cps = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * 2 * Math.PI;
+    cps.push([31 + 0.0006 * Math.sin(a), 121 + 0.0008 * Math.cos(a)]);
   }
-  st.tokens = {};
-  fs.writeFileSync(outPath, JSON.stringify(st, null, 2));
-  const a = st.accounts[st.active];
-  console.log(a ? ("active=" + st.active + " name=" + (a.user && a.user.name)) : "no active account");
-} else {
-  // 无已绑定账号：空库。交互验收会因缺账号而失败，这是如实结果，不掩盖。
-  fs.writeFileSync(outPath, JSON.stringify({ schemaVersion: 2, active: null, accounts: {}, tokens: {} }, null, 2));
-  console.log("no seed state.json; using empty isolated state");
+  st.accounts[k].routes = [{ routeId: 61, name: "QA环", checkpoints: cps, ringLenM: 590, passMode: "ANY", fetchedAt: new Date().toISOString() }];
+  st.accounts[k].selectedRouteId = 61;
 }
+st.tokens = {};
+fs.writeFileSync(outPath, JSON.stringify(st, null, 2));
+const a = st.accounts[st.active];
+console.log(a ? ("active=" + st.active + " name=" + (a.user && a.user.name)) : "no active account");
 ' "$REPO/state.json" "$QA_STATE" || die "生成隔离 state 失败"
+else
+  # 干净克隆没有 state.json：起服务后用假平台测试凭据完成一次真实 /bind 与选路线。
+  printf '%s\n' '{"schemaVersion":2,"active":null,"accounts":{},"tokens":{}}' > "$QA_STATE"
+  NEED_SEED=1
+  console_msg="no seed state.json; will bind mock account on isolated state"
+  echo "$console_msg"
+fi
 echo "isolated state: $QA_STATE"
 
 export KD_BASE="http://127.0.0.1:$MOCK_PORT"
@@ -141,6 +146,33 @@ node "$REPO/server.js" &
 APP_PID=$!
 node -e 'require(process.argv[1]+"/tools/lib/wait-ready.js").waitReady(process.argv[2], null, [], "被测服务", 15000).catch(e=>{console.error(e.message);process.exit(1)})' \
   "$REPO" "http://127.0.0.1:$APP_PORT/" || die "被测服务未在 $APP_PORT 就绪"
+if [ "$NEED_SEED" -eq 1 ]; then
+  node -e '
+(async () => {
+  const base = process.argv[1];
+  const code = Buffer.from(JSON.stringify({
+    t: "11111111-2222-3333-4444-555555555555",
+    d: "dev_aaaaaaaaaaaaaaaa",
+    f: "",
+  }), "utf8").toString("base64");
+  const b = await fetch(base + "/bind", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  }).then((r) => r.json());
+  if (!b || !b.ok) throw new Error("seed /bind 失败: " + JSON.stringify(b));
+  const rt = await fetch(base + "/routes?lat=31&lng=121").then((r) => r.json());
+  if (!rt || !rt.ok || !(rt.routes && rt.routes.length)) throw new Error("seed /routes 失败");
+  const sel = await fetch(base + "/routes/select", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ routeId: rt.routes[0].routeId }),
+  }).then((r) => r.json());
+  if (!sel || !sel.ok) throw new Error("seed /routes/select 失败");
+  console.log("seeded mock account: name=" + (b.user && b.user.name) + " routeId=" + rt.routes[0].routeId);
+})().catch((e) => { console.error(e.message); process.exit(1); });
+' "http://127.0.0.1:$APP_PORT" || die "预置隔离 QA 账号失败"
+fi
 echo "services up: mock=$MOCK_PORT app=$APP_PORT"
 
 # ---- 交互验收 ----

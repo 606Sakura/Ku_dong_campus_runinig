@@ -59,55 +59,70 @@ function stage(tmp) {
     child = spawn(process.execPath, [path.join(tmp, 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (d) => out.push(String(d)));
     child.stderr.on('data', (d) => out.push(String(d)));
-    await waitReady('http://127.0.0.1:' + APP_PORT + '/', child, out, '被测服务');
 
-    const base = 'http://127.0.0.1:' + APP_PORT;
-    const j = async (u, o) => { const r = await fetch(base + u, o); return { status: r.status, body: await r.json().catch(() => null) }; };
-    const post = (u, b) => j(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    if (process.platform === 'darwin') {
+      // macOS 按设计不提供演示模式：零配置时必须立即以非零码退出并给出两种配置方式。
+      const exitCode = await new Promise((resolve) => {
+        if (child.exitCode !== null) return resolve(child.exitCode);
+        child.on('exit', (code) => resolve(code));
+        setTimeout(() => resolve(null), 5000);
+      });
+      const text = out.join('');
+      ok(exitCode === 1, 'macOS 零配置启动直接以退出码 1 拒绝演示模式', 'exitCode=' + exitCode);
+      ok(text.includes('macOS 上需要真实平台配置'), '报错明确说明 macOS 需要真实平台配置');
+      ok(text.includes('auto-config.js') && text.includes('migrate-from-windows.js'), '报错给出自动配置与迁移两条路径');
+      ok(!fs.existsSync(path.join(tmp, 'config.local.json')), '没有 seed 时不会凭空生成 config.local.json');
+    } else {
+      await waitReady('http://127.0.0.1:' + APP_PORT + '/', child, out, '被测服务');
 
-    const home = await fetch(base + '/');
-    const html = await home.text();
-    ok(home.status === 200 && html.includes('id="bind-screen"'), 'GET / 返回绑定页');
-    ok(html.includes('id="demo-banner"'), '页面含演示模式横幅容器');
+      const base = 'http://127.0.0.1:' + APP_PORT;
+      const j = async (u, o) => { const r = await fetch(base + u, o); return { status: r.status, body: await r.json().catch(() => null) }; };
+      const post = (u, b) => j(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
 
-    const st = await j('/state');
-    ok(st.body && st.body.ok === true, 'GET /state ok');
-    ok(st.body && st.body.demo === true, 'GET /state demo=true（未配置时自动演示模式）');
-    ok(st.body && (st.body.accounts || []).length === 0, '尚无账号');
+      const home = await fetch(base + '/');
+      const html = await home.text();
+      ok(home.status === 200 && html.includes('id="bind-screen"'), 'GET / 返回绑定页');
+      ok(html.includes('id="demo-banner"'), '页面含演示模式横幅容器');
 
-    const md = await j('/mode');
-    ok(md.body && md.body.demo === true && md.body.base === undefined, 'GET /mode 只回演示标志，不下发平台地址');
+      const st = await j('/state');
+      ok(st.body && st.body.ok === true, 'GET /state ok');
+      ok(st.body && st.body.demo === true, 'GET /state demo=true（未配置时自动演示模式）');
+      ok(st.body && (st.body.accounts || []).length === 0, '尚无账号');
 
-    const cfg = await j('/config');
-    ok(cfg.body && cfg.body.ok === true && cfg.body.schoolLat === null, 'GET /config 无坐标时返回 null');
+      const md = await j('/mode');
+      ok(md.body && md.body.demo === true && md.body.base === undefined, 'GET /mode 只回演示标志，不下发平台地址');
 
-    // 演示码：README「演示模式」那段命令的产物
-    const card = Buffer.from(JSON.stringify({ t: '11111111-2222-3333-4444-555555555555', d: 'dev_aaaaaaaaaaaaaaaa', f: '' }), 'utf8').toString('base64');
-    const bind = await post('/bind', { code: card });
-    ok(bind.body && bind.body.ok === true, '绑定演示账号成功', bind.body && bind.body.error);
+      const cfg = await j('/config');
+      ok(cfg.body && cfg.body.ok === true && cfg.body.schoolLat === null, 'GET /config 无坐标时返回 null');
 
-    const rules = await j('/rules');
-    ok(rules.body && rules.body.ok === true, 'GET /rules ok');
-    const d = (rules.body && rules.body.defaults) || {};
-    const rr = (rules.body && rules.body.rules) || {};
-    ok(Number.isFinite(d.distanceKm) && d.distanceKm >= rr.minDistance, '开箱默认距离在平台下限之上');
-    ok(Number.isFinite(d.durationSec) && d.durationSec >= rr.minDuration && d.durationSec <= rr.maxDuration, '开箱默认时长落在平台区间内');
+      // 演示码：README「演示模式」那段命令的产物
+      const card = Buffer.from(JSON.stringify({ t: '11111111-2222-3333-4444-555555555555', d: 'dev_aaaaaaaaaaaaaaaa', f: '' }), 'utf8').toString('base64');
+      const bind = await post('/bind', { code: card });
+      ok(bind.body && bind.body.ok === true, '绑定演示账号成功', bind.body && bind.body.error);
 
-    const routes = await j('/routes?lat=31&lng=121');
-    const list = (routes.body && routes.body.routes) || [];
-    ok(list.length === 2, '取到 2 条附近路线', 'got ' + list.length);
-    ok(routes.body && routes.body.selectedRouteId === null, '多条路线不自动选（交给用户挑）');
+      const rules = await j('/rules');
+      ok(rules.body && rules.body.ok === true, 'GET /rules ok');
+      const d = (rules.body && rules.body.defaults) || {};
+      const rr = (rules.body && rules.body.rules) || {};
+      ok(Number.isFinite(d.distanceKm) && d.distanceKm >= rr.minDistance, '开箱默认距离在平台下限之上');
+      ok(Number.isFinite(d.durationSec) && d.durationSec >= rr.minDuration && d.durationSec <= rr.maxDuration, '开箱默认时长落在平台区间内');
 
-    const sel = await post('/routes/select', { routeId: list[0].routeId });
-    ok(sel.body && sel.body.ok === true, '选定路线');
+      const routes = await j('/routes?lat=31&lng=121');
+      const list = (routes.body && routes.body.routes) || [];
+      ok(list.length === 2, '取到 2 条附近路线', 'got ' + list.length);
+      ok(routes.body && routes.body.selectedRouteId === null, '多条路线不自动选（交给用户挑）');
 
-    const confirm = await post('/confirm', { runType: 'CAMPUS', distanceKm: d.distanceKm, durationSec: d.durationSec });
-    ok(confirm.body && confirm.body.ok === true && confirm.body.confirmToken, '拿到确认令牌');
+      const sel = await post('/routes/select', { routeId: list[0].routeId });
+      ok(sel.body && sel.body.ok === true, '选定路线');
 
-    const run = await post('/run', { runType: 'CAMPUS', distanceKm: d.distanceKm, durationSec: d.durationSec, confirmToken: confirm.body.confirmToken });
-    ok(run.body && run.body.ok === true && run.body.scheduled !== true, '零配置下完成一次真实提交（打到演示平台）', run.body && (run.body.error || (run.body.problems || []).join('；')));
+      const confirm = await post('/confirm', { runType: 'CAMPUS', distanceKm: d.distanceKm, durationSec: d.durationSec });
+      ok(confirm.body && confirm.body.ok === true && confirm.body.confirmToken, '拿到确认令牌');
 
-    ok(!fs.existsSync(path.join(tmp, 'config.local.json')), '没有 seed 时不会凭空生成 config.local.json');
+      const run = await post('/run', { runType: 'CAMPUS', distanceKm: d.distanceKm, durationSec: d.durationSec, confirmToken: confirm.body.confirmToken });
+      ok(run.body && run.body.ok === true && run.body.scheduled !== true, '零配置下完成一次真实提交（打到演示平台）', run.body && (run.body.error || (run.body.problems || []).join('；')));
+
+      ok(!fs.existsSync(path.join(tmp, 'config.local.json')), '没有 seed 时不会凭空生成 config.local.json');
+    }
 
     // ---------- seed 自动生成：只在 config.local.json 不存在时复制一次 ----------
     const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'kd-seed-'));
