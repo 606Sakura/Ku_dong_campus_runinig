@@ -50,6 +50,13 @@ Write-Output "runtime config: $qaConfig"
 
 $mockProc = $null
 $appProc = $null
+# ★ 计时压缩必须在「起假平台之前」设：mock-platform.js 在模块加载时就读 KD_TIME_SCALE，
+#   之后设只影响被测服务，两边系数不一致会让 mock 按真实 600s 对账、永远判无效。
+#   1% 与 tools/verify_e2e.js 一致：/run 等 6s 而不是 600s，浏览器断言才有意义。
+$env:KD_TIME_SCALE = "0.01"
+$env:KD_TICK_MS = "300"
+$env:KD_MOCK_TIME_TOLERANCE_SEC = "10"
+$env:KD_MOCK_WINDOW = "open"
 try {
   # ---- 起假平台 ----
   $mockProc = Start-Process -PassThru -NoNewWindow -FilePath 'node' `

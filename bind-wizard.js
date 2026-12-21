@@ -7,16 +7,15 @@ const { spawn, spawnSync } = require('child_process');
 const ROOT = path.join(__dirname);
 const SCAN_SCRIPT = path.join(ROOT, 'tools', 'get-bind-code.js');
 const AUTO_CONFIG = path.join(ROOT, 'tools', 'auto-config.js');
-// 取码后端只有一个：Windows 进程内存扫描（构造见 tools/extract-token.ps1）。
-// 其余平台不读内存 —— macOS 上那需要 task_for_pid + root + 代码签名 entitlement，不可靠。
-const MEMORY_SCAN_SUPPORTED = process.platform === 'win32';
+// 取码后端：Windows 走进程内存扫描（tools/extract-token.ps1），macOS 走 tools/mac-scan.js
+// 的分层实现（先探落盘，没命中再提权 lldb）。Linux 仍不读内存，改走「解包配置 + 粘贴绑定码」。
+const MEMORY_SCAN_SUPPORTED = process.platform === 'win32' || process.platform === 'darwin';
 const SCAN_TIMEOUT_MS = 90000;
 
-// 非 Windows：不读进程内存，改走「解包配置 + 粘贴绑定码」。
+// 非 win32/darwin：不读进程内存，改走「解包配置 + 粘贴绑定码」。
 //
 // 为什么这么做：绑定码里真正静态的只有 baseUrl/signSecret（写死在小程序 app-service.js 里），
-// 那部分可以全自动从 __APP__.wxapkg 解出来；而 token/device-id 是登录后才存在于内存的运行时值，
-// macOS 上没有可靠的读取途径。假装能读只会让人反复点按钮，所以这里诚实收尾并把用户导向粘贴。
+// 那部分可以全自动从 __APP__.wxapkg 解出来；而 token/device-id 是登录后才存在于内存的运行时值。
 // 复用 tools/auto-config.js --dry，不新增任何依赖。
 function nonWindowsScan(res, send, done) {
   if (!fs.existsSync(AUTO_CONFIG)) {
@@ -42,7 +41,7 @@ function nonWindowsScan(res, send, done) {
   return done({
     type: 'error',
     code: 'paste_required',
-    message: 'macOS 上不读取微信进程内存。绑定码请从 Windows 取好后，用「从剪贴板粘贴」填入。',
+    message: '当前系统不支持自动取码。绑定码请从 Windows 取好后，用「从剪贴板粘贴」填入。',
   });
 }
 
@@ -65,7 +64,9 @@ function streamScan(req, res) {
     return done({ type: 'error', code: 'missing', message: '找不到取码脚本 tools/get-bind-code.js，安装包可能不完整。' });
   }
 
-  send({ type: 'start', message: '正在读取微信进程信息…' });
+  send({ type: 'start', message: process.platform === 'darwin'
+    ? '正在读取微信信息…需要时会弹一次管理员密码（lldb 扫描内存）'
+    : '正在读取微信进程信息…' });
   const child = spawn(process.execPath, [SCAN_SCRIPT, '--json'], {
     cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -96,14 +97,26 @@ function streamScan(req, res) {
     const m = /\{[\s\S]*\}/.exec(out);
     let parsed = null;
     try { parsed = m ? JSON.parse(m[0]) : null; } catch { /* 解析失败按未取到处理 */ }
-    if (parsed && parsed.code) {
+    if (parsed && parsed.code && !parsed.error) {
       return finish({ type: 'done', bindCode: parsed.code, user: parsed.t ? { tokenLen: String(parsed.t).length } : null });
+    }
+    // 取码器自己报的错误码（macOS 分层后端用）。只认白名单，不透传任意串。
+    const kdCode = (/KD_TOKEN_ERROR=([A-Z_]+)/.exec(errText) || [])[1] || null;
+    const KD_HINTS = {
+      NO_CLT: { code: 'no_clt', message: '没装 Xcode 命令行工具，macOS 上读内存要靠它自带的 lldb。先在终端运行 xcode-select --install。' },
+      PERMISSION: { code: 'permission', message: '这台微信不允许被附加（macOS 沙盒保护）。请用下面的「从剪贴板粘贴」，或从 Windows 迁移整套状态。' },
+      USER_CANCEL: { code: 'user_cancel', message: '管理员授权被取消了。再点一次会重新弹密码框，也可以直接用「从剪贴板粘贴」。' },
+      NOT_FOUND: { code: 'not_found', message: '读到了微信内存，但里面没有凭据。把校园跑小程序退到首页再进一次，然后重试。' },
+      NO_WECHAT: { code: 'no_wechat', message: '没找到微信进程。先登录电脑微信并进入校园跑小程序首页，再重试。' },
+    };
+    if (kdCode && KD_HINTS[kdCode]) {
+      return finish({ type: 'error', code: KD_HINTS[kdCode].code, kdCode, message: KD_HINTS[kdCode].message });
     }
     // 退出码/报错 → 用户能看懂的原因。这三类覆盖了绝大多数求助场景。
     const hint = /管理员|Access is denied|拒绝访问|OpenProcess/i.test(errText) || code === 5
       ? '需要管理员权限：右键「启动.cmd」→ 以管理员身份运行，再点一次。'
       : process.platform === 'darwin'
-        ? '没读到绑定码。macOS 上请改用下面的「从剪贴板粘贴」：绑定码需先在 Windows 上取好。'
+        ? '没读到绑定码。macOS 上可以改用下面的「从剪贴板粘贴」，或从 Windows 迁移整套状态。'
         : '没读到绑定码。请确认：① 微信已登录；②「校园跑」小程序打开过首页；③ 小程序版本受支持。也可以用下面的「从剪贴板粘贴」。';
     // 不把子进程 stderr 原文回给浏览器：取码脚本的 stdout 是进程内存片段，
     // stderr 也可能带出来。只回白名单里的已知原因。

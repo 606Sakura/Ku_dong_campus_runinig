@@ -41,16 +41,20 @@ async (page) => {
     return { called: need, allPaths: [...new Set(paths)] };
   });
 
-  // ---------- 2. 旧演示痕迹必须为零 ----------
-  await test('No demo-engine residue in DOM or visible text', async () => {
-    const marks = ['DEMO-KD-2026', '演示模式', '星河演示学院', '可用次数', '陈同学', '演示用时', '校园演示路线', 'kd-liquid-glass-demo'];
-    const dom = await page.content();
+  // ---------- 2. 演示痕迹必须不可见 ----------
+  // 不能扫 page.content()：index.html 里 #demo-banner 是隐藏模板，文案恒在 DOM 里，
+  // 扫原始 HTML 永远命中「演示模式」。要看的是它真不真渲染出来。
+  await test('Demo banner stays hidden and records no demo identity', async () => {
+    const marks = ['DEMO-KD-2026', '星河演示学院', '可用次数', '陈同学', '演示用时', '校园演示路线', 'kd-liquid-glass-demo'];
     const vis = await page.evaluate(() => document.body.innerText);
-    const hitDom = marks.filter((m) => dom.includes(m));
     const hitVis = marks.filter((m) => vis.includes(m));
-    assert(hitDom.length === 0, 'DOM 残留: ' + JSON.stringify(hitDom));
     assert(hitVis.length === 0, '可见文本残留: ' + JSON.stringify(hitVis));
-    return { checked: marks.length, hitDom, hitVis };
+    const banner = await page.evaluate(() => {
+      const el = document.getElementById('demo-banner');
+      return el ? { hidden: el.hidden, offset: el.getClientRects().length, text: el.innerText.trim() } : null;
+    });
+    assert(banner && banner.hidden === true && banner.offset === 0, '演示横幅被渲染出来了: ' + JSON.stringify(banner));
+    return { checked: marks.length, hitVis, banner };
   });
 
   // ---------- 3. 身份来自后端（不是硬编码） ----------
@@ -154,8 +158,20 @@ async (page) => {
     await page.click('#run-submit');
     await page.waitForTimeout(1400);
     await page.click('#info-dialog-confirm');
-    await page.waitForFunction(() => /成功|失败/.test(document.getElementById('run-message').textContent || ''), null, { timeout: 40000 });
-    await page.waitForTimeout(800);
+    // 校园跑是真实计时：确认后返回的是「会话已建立：…N 秒后自动提交」，不是「成功」。
+    // 只等 成功|失败 会永远超时；这里按三条真实落点放宽，并保留失败文案。
+    await page.waitForFunction(
+      () => /会话已建立|提交成功|预约已创建|提交失败|预约失败/.test(document.getElementById('run-message').textContent || ''),
+      null, { timeout: 40000 });
+    // 调度器到点才发 finish（KD_TIME_SCALE=0.01 → 约 6s），要等平台真的收到。
+    // 从 Node 侧轮询：页面里的 waitForFunction 对 async 谓词返回的是 Promise 对象（恒真），
+    // 会把「还没提交」误判成「已提交」——上一轮 delta=0 正是这么来的。
+    for (let i = 0; i < 80; i++) {
+      const log = await mockLog();
+      if (log.runs.length > before.runs.length) break;
+      await page.waitForTimeout(500);
+    }
+    await page.waitForTimeout(400);
     const after = await mockLog();
     const delta = after.runs.length - before.runs.length;
     assert(delta === 1, `期望新增 1 条提交，实际 ${delta}`);
@@ -172,17 +188,18 @@ async (page) => {
   });
 
   // ---------- 8. 令牌一次性：重放必须被拒 ----------
+  // ★ 走 FREE：校园跑要等满时长才有会话，第二次 /run 会先撞「已有进行中会话」的 409，
+  //   测到的是并发锁而不是令牌。FREE 单发入库、无会话，才真正只验「令牌一次性」。
   await test('Confirm token is single-use (replay rejected)', async () => {
-    // 用页面上下文取一个新令牌，然后在页面里立刻重放两次
     const r = await page.evaluate(async () => {
       const got = await fetch('/confirm', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ distanceKm: 1.2, durationSec: 600 }),
+        body: JSON.stringify({ distanceKm: 1.2, durationSec: 600, runType: 'FREE' }),
       }).then((x) => x.json());
       const tok = got.confirmToken;
       const call = () => fetch('/run', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ distanceKm: 1.2, durationSec: 600, confirmToken: tok }),
+        body: JSON.stringify({ distanceKm: 1.2, durationSec: 600, runType: 'FREE', confirmToken: tok }),
       }).then(async (x) => ({ status: x.status, body: await x.json() }));
       const first = await call();
       const second = await call();
@@ -230,12 +247,14 @@ async (page) => {
   //   本机那条只用来补平台不返回的自检字段（residualPct/trackPoints）。
   //   因此正确行为是：去重后行数 === 平台记录条数，且来源标签为「平台」。
   await test('Records dedupe by sessionId (one row per run, platform preferred)', async () => {
-    await page.click('#refresh-records');
-    await page.waitForTimeout(2500);
-    const info = await page.evaluate(() => ({
-      ids: Array.from(document.querySelectorAll('#records-list .record-id')).map((n) => n.textContent.trim()),
-    }));
-    const ids = info.ids;
+    // 提交通道是异步的：调度器到点才发 finish，平台记录出现前列表是空的。
+    // 给一次等待窗口，但把「一直等不到」如实报出来，不用轮询掩盖失败。
+    const ids = await page.evaluate(async () => {
+      const list = () => Array.from(document.querySelectorAll('#records-list .record-id')).map((n) => n.textContent.trim());
+      document.getElementById('refresh-records').click();
+      for (let i = 0; i < 40 && !list().length; i++) await new Promise((r) => setTimeout(r, 500));
+      return list();
+    });
     assert(ids.length > 0, '记录列表为空（平台已有提交记录，不应为空）');
     // 本机日志与平台记录都指向同一次提交时，只应剩一行平台行
     assert(ids.every((t) => t.startsWith('平台')), '去重后出现了非平台来源的行（同一次跑步被重复计数）: ' + JSON.stringify(ids));

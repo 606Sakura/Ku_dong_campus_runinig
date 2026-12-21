@@ -1,10 +1,9 @@
 #!/bin/bash
-# macOS 版「取绑定码并绑定」—— 与 get-bind-code.cmd 等价，但**不读微信进程内存**。
+# macOS 版「取绑定码并绑定」—— 与 get-bind-code.cmd 等价。
 #
-# 为什么不同：macOS 上读微信进程内存需要 task_for_pid + root + 代码签名 entitlement，
-# 不可靠。这里只做能可靠做到的事 —— 从微信小程序包里解出 baseUrl 与 signSecret。
-# 绑定码（token/device-id）是登录后才存在于内存的运行时值，只能粘贴：
-#   在 Windows 上跑一次 node tools/取绑定码.js，把输出的 Base64 复制过来。
+# 取码走 tools/mac-scan.js 的分层实现：先扫小程序落盘数据（零权限、约 1 秒），
+# 没命中再提权跑 lldb 扫微信进程内存（会弹一次管理员密码）。
+# 附加被拒时脚本会打 KD_TOKEN_ERROR=PERMISSION 并直接给粘贴/迁移步骤，不再让人反复点。
 cd "$(dirname "$0")" || exit 1
 
 if [ -z "$PORT" ]; then PORT=8787; fi
@@ -25,15 +24,18 @@ elif [ "$AUTO" -ne 0 ]; then
 fi
 
 echo
-echo " === 绑定码 ==="
-echo " macOS 上不读取微信进程内存，绑定码需要粘贴。两种来源："
-echo "   1) 从 Windows 迁整套状态（含已绑定账号）："
-echo "        node tools/migrate-from-windows.js <Windows仓库目录>"
-echo "   2) 在 Windows 上单独取码：node tools\\取绑定码.js，复制输出的 Base64"
+echo " === 取码并绑定 ==="
+echo " 1) 电脑微信已登录"
+echo " 2) 「校园跑」小程序已打开并停在首页"
+echo " 3) 需要时会弹一次管理员密码（lldb 读取微信内存）"
 echo
-echo " 拿到码之后："
-echo "   启动服务（双击 启动.command 或 node server.js）"
-echo "   → 页面「连接你的身份」粘贴 → 点「连接身份」"
-echo
+node tools/get-bind-code.js --bind
+if [ $? -ne 0 ]; then
+  echo
+  echo " [失败] 没能自动取码。按上面的提示处理，或用粘贴/迁移路径（见 docs/macOS.md）。"
+else
+  echo
+  echo " [OK] 已绑定。回到网页继续。"
+fi
 read -n 1 -s -r -p "按任意键关闭…"
 echo

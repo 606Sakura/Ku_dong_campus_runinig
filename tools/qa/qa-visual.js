@@ -7,8 +7,9 @@
 // 运行前提同 qa-scenarios.js（假平台 :8788 + 被测服务 :8791）。
 async (page) => {
   page.setDefaultTimeout(8000);
-  // 输出目录跟随脚本位置，换机器/换目录都不用改；KD_QA_OUT 可覆盖。
-  const OUT = process.env.KD_QA_OUT || require('path').join(__dirname, 'output') + require('path').sep;
+  // 输出目录：本脚本在浏览器上下文里执行（playwright-cli run-code），没有 process / require / __dirname。
+  // 截图路径写相对名即可 —— run-qa 的 config 把 outputDir 指到 tools/qa/output。
+  const OUT = '';
   const BASE = 'http://127.0.0.1:8791';
   const results = [];
   const assert = (ok, message) => { if (!ok) throw new Error(message); };

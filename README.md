@@ -27,7 +27,7 @@
 | 项 | 要求 |
 |---|---|
 | Node.js | **18 或更高**（用到全局 `fetch` 与 `AbortSignal.timeout`） |
-| 系统 | **Windows**：全功能，含一键取码（读微信进程内存）<br>**macOS**：全功能，取码改为「自动解包取配置 + 粘贴绑定码」，见 [docs/macOS.md](docs/macOS.md) |
+| 系统 | **Windows**：全功能，含一键取码（读微信进程内存）<br>**macOS**：全功能，一键取码走「先探小程序落盘数据 → 没命中再提权 lldb 扫内存」；微信拒绝附加时退回迁移/粘贴，见 [docs/macOS.md](docs/macOS.md) |
 | 依赖 | **无**。没有 `npm install` 这一步，也没有 `package-lock.json` |
 
 ```bash
@@ -59,8 +59,13 @@ cd auto-run-checkin
 「一键读取微信信息」失败时会直接说原因（微信没登录 / 小程序没开过首页 / 需要管理员权限）。
 需要管理员权限时：右键 `启动.cmd` → 以管理员身份运行，再点一次。
 
-不想用网页按钮，也可以双击 `get-bind-code.cmd`（或中文名 `取绑定码并绑定.cmd`，两者等价）：
-它先自动检测平台配置，再取码绑定。两条路走的是同一个取码器。
+macOS 上的同一套流程双击 `启动.command`，按钮同样可用：先探小程序落盘数据，没命中再弹一次
+管理员密码用 lldb 扫内存。微信 hardened runtime 拒绝附加时会报 `KD_TOKEN_ERROR=PERMISSION`，
+此时改用迁移或粘贴（见 [docs/macOS.md](docs/macOS.md)）。
+
+不想用网页按钮，也可以双击 `get-bind-code.cmd` / `get-bind-code.command`（或中文名
+`取绑定码并绑定.cmd` / `.command`，各自等价）：它先自动检测平台配置，再取码绑定。
+两条路走的是同一个取码器。
 
 绑定成功后页面会自动取一次附近路线：浏览器弹定位授权，允许就按真实位置取；拒绝则自动用 `config.seed.json` 里的学校坐标取；两者都没有才出现手输经纬度的输入框。只有一条路线时自动选中，多条时在下拉里挑一条。
 
@@ -226,6 +231,8 @@ npm test
 | `tools/verify_e2e.js` | 69 项端到端（自动起假平台 + 被测服务，跑完自关） |
 | `tools/verify_timing.js` | 21 项：零等待被判无效、等满时长被判有效、断点续跑、过期会话撤销、失败分类 |
 | `tools/verify_auto_config.js` | 10 项：V1MMWX 解包往返、baseUrl/signSecret 提取规则（含歧义不猜） |
+| `tools/verify_mac_paths.js` | 29 项：darwin 小程序包目录布局、win32 逐字回归、appid 推导 |
+| `tools/verify_mac_scan.js` | 36 项：macOS 取码的磁盘探测、提权命令转义、附加被拒判定、lldb 脚本形状 |
 | `tools/verify_coldstart.js` | 22 项零配置冷启动：临时目录不预置任何配置，断言演示模式可走完绑定→路线→提交，并验证 seed 只在缺失时生成 |
 | `tools/check-secrets.js` | 敏感信息扫描（学号/手机号/真实域名/长密钥） |
 
@@ -242,14 +249,19 @@ node tools/verify_realism.js --check state.json         # 检查已有轨迹
 判定规则：**硬失败**是平台规则违反（速度/点距/点数/长度残差）或跨运行幂等；
 **软指标**是速度 CV、采样间隔唯一值比例、点-环偏离、accuracy 自相关 —— 超出参考区间只警告。
 
-浏览器侧验收（可选，需先装 Playwright）：
+浏览器侧验收（可选，需先装 Playwright）。**已验证版本**：`@playwright/cli 0.1.17` + `chromium-1217`，
+当前 16 项交互 + 7 项视觉全通过：
 
 ```powershell
 npx @playwright/cli --version
 npx playwright install chromium
 cd tools/qa
-.\run-qa.ps1
+.\run-qa.ps1                       # Windows
+tools/qa/run-qa.sh                 # macOS / Linux
 ```
+
+驱动会设 `KD_TIME_SCALE=0.01`：真实计时压缩到 1%，否则一次提交要等满 600s，浏览器断言必然超时。
+被测服务与假平台必须共用同一系数（两个驱动都已经 export）。
 
 ---
 
@@ -277,8 +289,14 @@ cd tools/qa
 
 - **自由跑（FREE）不计入学期有效成绩**（平台实测），只能用来绕开开跑窗口。
 - **取码分两种能力**：`baseUrl` / `signSecret` 是静态的，两平台都能从微信小程序包自动解出；
-  绑定码里的 `t`/`d`/`f` 是登录后才存在的运行时值，只有 Windows 能读进程内存拿到。
-  macOS 上请用 [docs/macOS.md](docs/macOS.md) 的迁移或粘贴流程。
+  绑定码里的 `t`/`d`/`f` 是登录后才存在的运行时值。Windows 直接读进程内存；
+  macOS 先探小程序落盘数据，没命中再用 `osascript` 提权调 lldb 扫内存（弹一次管理员密码）。
+  **原版微信的 hardened runtime 可能拒绝任何附加**（`KD_TOKEN_ERROR=PERMISSION`）——
+  这是 macOS 的平台限制，遇到就用 [docs/macOS.md](docs/macOS.md) 的迁移或粘贴流程，重试无用。
+- **macOS 取码需要 Xcode 命令行工具**（提供 `/usr/bin/lldb`）：`xcode-select --install`。
+- **macOS 取码期间微信会被暂停**：lldb 附加到扫描结束，通常 2~20 秒，进程扫得多时更久。
+- **小程序不把 token 落盘**：Windows 微信 4.x 实测 `applet/local`、`mmkv` 里都没有 `sunshine-run`，
+  所以 macOS 的第一层（零权限探测）命中率低，多数情况下仍会走到提权扫描。
 - **macOS 不提供演示模式**：没配 `baseUrl` 会直接启动失败并给出两种配置方式。
 - **设备指纹 `creds.f` 常为空**：这是取码工具的天花板，已确认它不参与签名，但平台是否校验该请求头未知。
 - **每日上限只数本机日志**：换机器或换 `state.json` 后判据会失真。
@@ -304,6 +322,9 @@ cd tools/qa
 ├── 启动.cmd               双击启动（检查 Node 版本 → 开浏览器 → 起服务）
 ├── get-bind-code.cmd      双击取码并绑定（纯 ASCII 入口）
 ├── 取绑定码并绑定.cmd     同上，转发到 get-bind-code.cmd
+├── 启动.command           macOS 双击启动器
+├── get-bind-code.command  macOS 双击取码并绑定
+├── 取绑定码并绑定.command 同上，转发到 get-bind-code.command
 ├── docs/
 │   ├── api-map.md         平台接口契约（地址与学校信息已占位符化）
 │   ├── kudong_token_re.md 绑定码格式分析
@@ -311,9 +332,11 @@ cd tools/qa
 ├── tools/
 │   ├── mock-platform.js   本地假平台（演示模式内嵌使用，也可独立启动）
 │   ├── auto-config.js     从小程序包解出 baseUrl / signSecret 写入 config.local.json
-│   ├── 取绑定码.js        取码入口
-│   ├── get-bind-code.js   取码入口的 ASCII 别名（供 .cmd 调用）
-│   ├── extract-token.ps1  读微信内存的内联 P/Invoke
+│   ├── 取绑定码.js        取码入口（Windows 读进程内存；macOS 转给 mac-scan.js）
+│   ├── get-bind-code.js   取码入口的 ASCII 别名（供 .cmd / .command 调用）
+│   ├── extract-token.ps1  读微信内存的内联 P/Invoke（Windows）
+│   ├── mac-scan.js        macOS 分层取码：先探落盘，没命中提权 lldb 扫内存
+│   ├── lldb-scan.py       lldb 内嵌扫描命令（不含正则，只过滤 needle）
 │   ├── verify_*.js        自检脚本
 │   ├── 校验多校.js        多校绑定码校验
 │   ├── check-secrets.js   敏感信息扫描

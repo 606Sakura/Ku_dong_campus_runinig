@@ -6,6 +6,8 @@
 *.json text eol=lf
 *.md   text eol=lf
 *.html text eol=lf
+# lldb 内嵌 Python：与 .js 同级，必须是 LF
+*.py   text eol=lf
 # macOS / Linux 脚本必须是 LF，CRLF 会让 bash 报 "bad interpreter"
 *.command text eol=lf
 *.sh      text eol=lf
