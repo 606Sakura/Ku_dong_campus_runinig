@@ -77,28 +77,37 @@ async (page) => {
     return { shown, fromState: { name: st.user.name, schoolName: st.user.schoolName, studentId: st.user.studentId }, active: st.active };
   });
 
-  // ---------- 4. 合规提示随输入实时变化（阈值取自后端） ----------
-  await test('Compliance hint follows backend thresholds in real time', async () => {
-    const rules = (await (await page.request.get(BASE + '/rules')).json()).rules;
+  // ---------- 4. 安全范围由后端下发；越界输入自动夹回后仍按真实阈值校验 ----------
+  await test('Safety ranges come from /rules and out-of-range input is clamped', async () => {
+    const rulesRes = await (await page.request.get(BASE + '/rules')).json();
+    const rules = rulesRes.rules;
+    const safe = { time: rulesRes.timeRange, dist: rulesRes.distRange };
+    assert(safe.time && safe.time.min > 0 && safe.time.max >= safe.time.min, '缺少后端下发的 timeRange');
+    assert(safe.dist && safe.dist.min > 0 && safe.dist.max >= safe.dist.min, '缺少后端下发的 distRange');
     const cases = [
-      { d: 1.2, s: 600, expectOk: true },
-      { d: 0.5, s: 600, expectOk: false },
-      { d: 1.2, s: 1200, expectOk: false },
-      { d: 1.2, s: 200, expectOk: false },
-      { d: 3.0, s: 600, expectOk: true },
+      { d: 2.0, s: 600, clamped: false },
+      { d: 0.5, s: 600, clamped: true },
+      { d: 2.0, s: 1200, clamped: true },
+      { d: 2.0, s: 360, clamped: false },
     ];
     const seen = [];
     for (const c of cases) {
       await page.fill('#distance-km', String(c.d));
       await page.fill('#duration-sec', String(c.s));
+      // 输入框在 change（失焦/确认）时夹回；等两个字段的 change 事件都触发后再读取。
+      await page.locator('#duration-sec').blur();
       await page.waitForTimeout(200);
       const msg = await text('#compliance-text');
       const disabled = await page.locator('#run-submit').isDisabled();
-      const ok = /^合规/.test(msg);
-      assert(ok === c.expectOk, `${c.d}/${c.s} 期望${c.expectOk ? '合规' : '不合规'}，实际「${msg}」`);
-      seen.push({ input: `${c.d}/${c.s}`, ok, disabled });
+      const effD = Number(await page.locator('#distance-km').inputValue());
+      const effS = Number(await page.locator('#duration-sec').inputValue());
+      assert(effD >= safe.dist.min && effD <= safe.dist.max, `距离未夹在安全范围：${effD}`);
+      assert(effS >= safe.time.min && effS <= safe.time.max, `时长未夹在安全范围：${effS}`);
+      if (c.clamped) assert(effD !== c.d || effS !== c.s, `${c.d}/${c.s} 本应被夹回`);
+      assert(/^合规/.test(msg) && disabled === false, `${effD}/${effS} 夹回后应合规且可提交，实际「${msg}」 disabled=${disabled}`);
+      seen.push({ input: `${c.d}/${c.s}`, effective: `${effD}/${effS}`, ok: true, disabled });
     }
-    return { rules, seen };
+    return { rules, safe, seen };
   });
 
   // ---------- 5. 干跑预览：必须返回完整轨迹且零提交 ----------
@@ -364,6 +373,44 @@ async (page) => {
     assert(r.cancelled === 'cancelled', '状态不是 cancelled: ' + r.cancelled);
     assert(r.gone === true, '预约未从待执行列表移除');
     return r;
+  });
+
+  // ---------- 17. 新版预约计划器：按天数 + 预览 + 批次确认（两日），用完取消 ----------
+  await test('Booking planner previews and creates a 2-day batch through the UI', async () => {
+    await page.locator('input[name="run-mode"][value="scheduled"]').check();
+    await page.fill('#distance-km', '2.0');
+    await page.fill('#duration-sec', '600');
+    await page.fill('#schedule-days', '2');
+    await page.locator('input[name="schedule-time-mode"][value="preset"]').check();
+    const timeOptions = await page.locator('#schedule-preset-time option').evaluateAll((els) => els.map((e) => e.value));
+    assert(timeOptions.length > 0, '预约预设时间列表为空');
+    await page.selectOption('#schedule-preset-time', timeOptions[0]);
+    await page.click('#schedule-preview-btn');
+    await page.waitForFunction(() => {
+      const p = document.getElementById('schedule-preview');
+      return p && !p.hidden && document.querySelectorAll('#schedule-preview-rows li').length === 2;
+    }, null, { timeout: 15000 });
+    const preview = {
+      rows: await page.locator('#schedule-preview-rows li').count(),
+      summary: await text('#schedule-preview-summary'),
+      state: await text('#schedule-plan-state'),
+      submitLabel: await text('#run-submit-label'),
+    };
+    assert(preview.rows === 2, '预览应为 2 行，实际 ' + preview.rows);
+    assert(/确认.*(预约|创建批次)/.test(preview.submitLabel), '预览完成后主按钮应变成确认/创建批次，实际 ' + preview.submitLabel);
+    await page.click('#run-submit');
+    await page.waitForTimeout(500);
+    const dialogOpen = await page.evaluate(() => document.getElementById('info-dialog') && document.getElementById('info-dialog').open);
+    if (dialogOpen) await page.click('#info-dialog-confirm');
+    await page.waitForFunction(() => /已按批次创建\s*2\s*条预约|预约.*创建|创建.*2/.test(document.getElementById('run-message').textContent || ''), null, { timeout: 15000 });
+    const st = await (await page.request.get(BASE + '/state')).json();
+    const created = (st.schedules || []).filter((j) => j.source === 'batch' && j.status === 'pending' && j.routeId === 61);
+    assert(created.length === 2, '前端批次应创建 2 条 batch pending，实际 ' + created.length);
+    for (const j of created) {
+      const r = await page.request.post(BASE + '/schedule/cancel', { data: { id: j.id } });
+      assert(r.ok(), '清理批次预约失败 ' + j.id);
+    }
+    return { preview, created: created.map((j) => ({ id: j.id, plannedAt: j.plannedAt })) };
   });
 
   return { results, requests, errors, base: BASE, mock: MOCK };

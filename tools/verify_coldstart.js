@@ -29,11 +29,11 @@ function portBusy(port) {
 }
 
 // 只复制运行所需文件，不复制任何本地配置与真实状态
-const COPY = ['server.js', 'index.html', 'track-core.js', 'run-guard.js', 'bind-wizard.js', 'card-core.js', 'package.json', 'config.example.json', 'schools.example.json', 'state.example.json'];
+const COPY = ['server.js', 'schedule-core.js', 'index.html', 'track-core.js', 'run-guard.js', 'bind-wizard.js', 'card-core.js', 'package.json', 'config.example.json', 'schools.example.json', 'state.example.json'];
 function stage(tmp) {
   fs.mkdirSync(path.join(tmp, 'tools'), { recursive: true });
   for (const f of COPY) fs.copyFileSync(path.join(ROOT, f), path.join(tmp, f));
-  for (const f of ['mock-platform.js', 'lib/wait-ready.js']) {
+  for (const f of ['mock-platform.js', 'scan-contract.js', 'lib/wait-ready.js']) {
     const dst = path.join(tmp, 'tools', f);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'tools', f), dst);

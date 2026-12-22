@@ -88,6 +88,10 @@ const state = {
   nextRunId: 90001,
   signOk: 0,
   signFail: 0,
+  // 仅验收用：模拟上游授权失效，并允许重绑后的新 token 恢复。
+  // 默认 false，不影响既有演示/验收。
+  authExpired: false,
+  acceptedToken: null,
 };
 
 function logRequest(entry) { state.requests.push(entry); }
@@ -257,6 +261,20 @@ const server = http.createServer((req, res) => {
       at: new Date().toISOString(),
     });
 
+    if (method === 'POST' && pathOnly === '/mock/auth') {
+      state.authExpired = !!(json && json.expired);
+      state.acceptedToken = json && json.acceptToken ? String(json.acceptToken) : null;
+      return ok(res, { authExpired: state.authExpired, acceptedToken: state.acceptedToken ? '(set)' : null });
+    }
+    if (pathOnly.startsWith('/mock/')) {
+      // 下面已有 /mock/log 与 /mock/reset；这里只让它们跳过上游鉴权门。
+    } else if (state.authExpired) {
+      const tok = req.headers['sunshine-run'];
+      if (!state.acceptedToken || tok !== state.acceptedToken) {
+        return send(res, 401, { code: 401, message: 'token 已失效，请重新授权' });
+      }
+    }
+
     if (signed && !signResult.ok) {
       // 调试友好：把服务端算出的 sign 与收到的 sign 都回给调用方，便于人眼比对
       return send(res, 401, {
@@ -270,6 +288,7 @@ const server = http.createServer((req, res) => {
     if (method === 'GET' && pathOnly === '/mock/log') {
       return ok(res, {
         windowClosed: WINDOW_CLOSED,
+        authExpired: state.authExpired,
         requestCount: state.requests.length,
         signOk: state.signOk,
         signFail: state.signFail,
@@ -280,6 +299,7 @@ const server = http.createServer((req, res) => {
     if (method === 'POST' && pathOnly === '/mock/reset') {
       state.requests.length = 0; state.runs.length = 0; state.sessions.clear();
       state.nextSessionId = 1001; state.nextRunId = 90001; state.signOk = 0; state.signFail = 0;
+      state.authExpired = false; state.acceptedToken = null;
       return ok(res, { reset: true });
     }
 

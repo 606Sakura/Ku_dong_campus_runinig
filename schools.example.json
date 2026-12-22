@@ -1,7 +1,19 @@
 {
-  "note": "多校绑定码登记表（可选）。code 是 tools/取绑定码.js 输出的 Base64 串，一个学生一条。复制本文件为 schools.json 后再填；schools.json 不会入库。",
+  "note": "多校绑定码登记表（可选）。code 是 tools/取绑定码.js 输出的 Base64 串；policy 是可选校规覆盖（按 name 或 schoolId 匹配账号）。所有 policy 字段省略即回退平台规则；schools.json 不会入库。",
   "schools": [
-    { "name": "示例学校A", "code": "" },
+    {
+      "name": "示例学校A",
+      "code": "",
+      "policy": {
+        "window": { "start": "07:30", "end": "21:30" },
+        "allowedWeekdays": [1, 2, 3, 4, 5],
+        "maxDaysAhead": 30,
+        "dailyKmCap": 10,
+        "maxPerDay": 1,
+        "startDate": "2026-09-01",
+        "endDate": "2027-01-15"
+      }
+    },
     { "name": "示例学校B", "code": "" }
   ]
 }

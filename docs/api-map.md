@@ -548,3 +548,30 @@ data: { records: [...], total, size, current, pages }     ← 列表键是 recor
 - `mock-platform.js` 已同步真字段形状（records/standards/semesterStats/数字 status），
   并支持 `KD_MOCK_WINDOW=closed`、`KD_MOCK_STATS=empty`、`KD_MOCK_STUDENT=<学号>`。
 - `server.js` 支持 `KD_STATE_FILE` 覆盖，验收脚本跑在临时副本上，**不碰真实 state.json**。
+
+## 本工具本地端点（U03/U04/U09 增补，不是上游校园平台契约）
+
+以上是逆向得到的校园平台契约；下面是 `auto-run-checkin` 自己提供给网页/脚本的本地接口。
+所有时间戳为毫秒，日期 `YYYY-MM-DD`/时间 `HH:MM` 一律按 **Asia/Shanghai (UTC+8)** 解释，
+不取宿主系统时区。旧 `/confirm`+`POST /schedule` 单条接口保持兼容。
+
+- `GET /rules`：保留原 `rules/defaults/window`，新增顶层 `timeRange`、`distRange`、`paceRange`、
+  `policy`、`windowSource`。时间/距离安全范围由平台阈值推导，只提示和夹回输入；真实执行仍重新校验。
+- `POST /schedule/preview`（只读）：`{mode:"days"|"dates"|"entries", days?, dates?, entries?, timeMode?, presetTime?, time?, distanceKm?, durationSec?, routeId?}`。
+  返回 `{entries:[{date,time,plannedAt,winStart,winEnd,conflict}],skippedDays,skipped,params,policy,window}`。
+  `days`/`dates` 从明天起、最多 30 天；显式冲突会标 `conflict:true`，校规每日次数/里程上限会跳过并给原因。
+- `POST /schedule/confirm`：与预览相同的计划参数，签发 5 分钟一次性批次令牌
+  `{confirmToken,entries,params,count}`；摘要绑定账号、每个精确 plannedAt、距离、时长、路线与 CAMPUS 类型。
+- `POST /schedule/batch`：`{entries:[{plannedAt}],distanceKm,durationSec,routeId?,confirmToken}`；
+  在一个串行状态事务内校验并原子创建 `pending` 任务。冲突返回 409 且不消耗令牌，过期/重放返回 403/400。
+- `GET /state`：新增安全摘要 `authState:{needsAuth,at,lastCode,scope,message}` 与 `needsAuth`；不含 token/设备号。
+  预约条目可能带 `nextAttemptAt,lastError,lastErrorKind/reasonKind,attempts,windowRetries,needsAuth`。
+- `GET /diagnose[?probe=1]`：新增 `authState` 安全摘要和探活分类 `kind`；只做 GET，不提交。探活返回 `auth`
+  只用于诊断，不改任务状态。
+- 授权：超时/恢复流程为 `pending` 遇到上游 401/403 或明确的 token 失效 → 账号 `authState.needsAuth=true`，
+  任务保留 `pending` 并标 `needsAuth`，不 failed、不取消已建立的 session；`POST /bind` 成功后清除标记并唤醒。
+  调度器每 30 分钟格重试窗口外任务直到当日窗口结束或上限；网络错误保留原有 30s/2m/5m 退避。
+- 可选校规覆盖在 `schools.json` 的学校条目的 `policy` 中，字段：`window:{start,end}`、`allowedWeekdays`、`maxDaysAhead`、
+  `dailyKmCap`、`maxPerDay`、`startDate`、`endDate`（亦接受若干旧字段别名，如 `resvWindow/maxDailyKm`）。
+  省略字段回退平台规则；平台推不出窗口且缓存也没有时，预览使用 `07:00–21:00` 通用规划兜底（`window.source=fallback`），
+  到点仍以平台实时规则为准。此兜底是规划建议，不是学校事实。

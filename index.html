@@ -60,6 +60,92 @@ textarea::placeholder{color:var(--muted)}
 .demo-banner strong{font-weight:700}
 .demo-banner a{color:#7a5a12;text-decoration:underline}
 .demo-banner[hidden]{display:none}
+/* ---------- U03 授权横幅 / 重新授权 ---------- */
+.auth-banner{display:flex;align-items:flex-start;gap:14px;margin:0 0 18px;padding:17px 20px;border:1px solid #edcf99;border-left:4px solid #c7811c;border-radius:16px;background:linear-gradient(120deg,#fffaf0,#fff4de);color:#62450f;box-shadow:0 8px 26px #8a5a1812}
+.auth-banner[hidden]{display:none}
+.auth-banner-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:#ffe8bd;color:#9b5b06}
+.auth-banner-body{flex:1;min-width:0}
+.auth-banner-title{display:block;font-size:15px;font-weight:700;line-height:1.5;letter-spacing:-.01em}
+.auth-banner-desc{font-size:12px;line-height:1.75;margin-top:2px;color:#70531d}
+.auth-banner-detail{font-size:11px;line-height:1.7;margin-top:4px;color:#7b5c24;overflow-wrap:anywhere}
+.auth-banner-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.auth-banner .button{min-height:44px}
+.auth-banner .button-primary{background:#a8640d;box-shadow:0 4px 10px #a8640d24}
+.auth-banner .button-primary:hover:not(:disabled){background:#8b5209}
+.auth-hint{font-size:11px;color:#7b5c24}
+.reauth-dialog{width:min(520px,calc(100% - 24px))}
+.reauth-dialog .field{margin-top:16px}
+.reauth-dialog textarea{min-height:108px}
+.reauth-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+.reauth-actions .button{min-height:44px}
+.reauth-dialog .privacy-note{margin-top:12px}
+@media(max-width:600px){.auth-banner{padding:15px 15px;gap:11px}.auth-banner-icon{width:34px;height:34px}.auth-banner-actions .button{flex:1 1 auto}.reauth-actions .button{flex:1 1 auto}}
+/* ---------- U04 多日预约计划器 ---------- */
+.schedule-planner{display:grid;gap:14px;margin-top:14px;padding:16px;border:1px solid #d8e4f1;border-radius:15px;background:linear-gradient(140deg,#f8fbff,#f4f8fc);min-width:0}
+.plan-step{min-width:0}
+.plan-label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px;margin-bottom:7px;font-size:12px;font-weight:600;color:#425267}
+.plan-label small{font-size:11px;font-weight:400;color:var(--muted)}
+.plan-day-control{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.plan-day-control .button{min-height:44px;padding-inline:11px}
+.plan-days-input{width:70px!important;min-width:0;text-align:center;font-variant-numeric:tabular-nums;flex:none}
+.plan-quick{display:flex;flex-wrap:wrap;gap:5px;margin-left:2px}
+.plan-quick-button{min-height:36px;border:1px solid #d9e3ef;border-radius:9px;padding:4px 9px;background:#fff;color:#4e6680;font-size:11px;line-height:1.4}
+.plan-quick-button:hover:not(:disabled){border-color:#aac5e6;background:#edf5ff;color:var(--blue)}
+.plan-days-hint{font-size:11px;color:var(--muted);margin-top:5px}
+.plan-calendar{display:grid;gap:6px}
+.plan-calendar-weekdays,.plan-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.plan-calendar-weekdays span{text-align:center;color:var(--muted);font-size:10px;padding:2px 0}
+.cal-day{min-height:44px;min-width:0;padding:3px 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid #dce6f1;border-radius:9px;background:#fff;color:#3f5873;font-size:11px;line-height:1.15;font-variant-numeric:tabular-nums}
+.cal-day:hover{border-color:#9dbdea;background:#f1f7ff}
+.cal-day[aria-pressed="true"]{border-color:var(--blue);background:var(--blue);color:#fff;box-shadow:0 3px 8px #1769e82e}
+.cal-day-month{font-size:9px;opacity:.72}
+.cal-day[aria-pressed="true"] .cal-day-month{opacity:.88}
+.calendar-summary{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:7px;font-size:11px;color:var(--muted)}
+.calendar-summary .button{padding-inline:8px;min-height:36px;font-size:11px}
+.plan-time-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.plan-time-option{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;padding:4px 5px;border:1px solid #dce5ef;border-radius:10px;background:#fff;color:#5e7085;font-size:12px;font-weight:600;cursor:pointer;text-align:center}
+.plan-time-option input{position:absolute;inset:0;opacity:0;cursor:pointer;margin:0}
+.plan-time-option:has(input:checked){border-color:#79a4e4;background:#e9f3ff;color:var(--blue)}
+.plan-time-option:has(input:focus-visible){outline:3px solid #89b9ff;outline-offset:2px}
+.plan-time-detail{display:grid;gap:6px;margin-top:8px}
+.plan-time-hint{font-size:11px;line-height:1.7;color:var(--muted)}
+.plan-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.plan-actions .button{min-height:44px}
+.plan-state{font-size:11px;line-height:1.7;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+.plan-state[data-tone=ok]{color:var(--green)}
+.plan-state[data-tone=warn]{color:#8b611b}
+.plan-state[data-tone=error]{color:var(--red)}
+.plan-preview{padding-top:13px;border-top:1px solid #d9e5f2}
+.plan-preview-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin-bottom:8px}
+.plan-preview-head strong{font-size:12px;font-weight:650;color:#38516e}
+.plan-preview-summary{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.plan-rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.plan-row{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:8px 10px;border:1px solid #e0e9f2;border-radius:10px;background:#fff;font-size:11px;line-height:1.6}
+.plan-row-when{font-weight:650;color:#29486c;font-variant-numeric:tabular-nums;white-space:nowrap}
+.plan-row-time{color:#29486c;font-weight:650;font-variant-numeric:tabular-nums}
+.plan-row-window{color:var(--muted);font-variant-numeric:tabular-nums}
+.plan-row-conflict{color:var(--red);flex-basis:100%;overflow-wrap:anywhere}
+.plan-row .status{margin-left:auto}
+.plan-skipped{margin-top:10px;padding:9px 11px;border-radius:10px;background:#fff7e8;border:1px solid #f0deb9;font-size:11px;color:#775518}
+.plan-skipped[hidden]{display:none}
+.plan-skipped-title{font-weight:650;margin-bottom:3px}
+.plan-skipped ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.plan-skipped li{overflow-wrap:anywhere}
+.plan-policy{font-size:11px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
+.plan-token-help{font-size:11px;color:#765819;margin-top:6px;font-variant-numeric:tabular-nums}
+/* ---------- U09 安全窗口 ---------- */
+.safety-panel{display:grid;gap:7px;margin-top:4px}
+.safety-slider{width:100%;min-height:44px!important;height:44px;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;accent-color:var(--blue);cursor:pointer}
+.safety-slider:focus-visible{border-radius:8px;outline:3px solid #89b9ff;outline-offset:4px}
+.safety-meta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--muted)}
+.safety-meta output{font-variant-numeric:tabular-nums;color:#365678;font-weight:600}
+.safety-pace{font-size:11px;color:#365678;display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px}
+.safety-pace output{font-variant-numeric:tabular-nums;font-weight:650}
+.safety-pace[data-tone=warn]{color:#8b611b}
+.safety-note{font-size:11px;color:var(--muted);line-height:1.7;margin-top:5px;overflow-wrap:anywhere}
+.safety-note b{font-weight:600;color:#49627e}
+@media(max-width:767px){.schedule-planner{padding:12px;gap:12px}.plan-days-input{width:62px!important}.plan-quick{margin-left:0}}
+@media(max-width:374px){.schedule-planner{padding:10px}.plan-calendar-weekdays,.plan-calendar-grid{gap:3px}.cal-day{font-size:10px;min-height:42px}.cal-day-month{font-size:8px}.plan-calendar-weekdays span{font-size:9px}}
 </style>
 </head>
 <body>
@@ -86,18 +172,89 @@ textarea::placeholder{color:var(--muted)}
 <p id="bind-message" class="form-message" role="status" aria-live="polite" hidden></p><button id="bind-submit" class="button button-primary button-wide bind-submit" type="submit">连接身份<svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-arrow"/></svg></button><p class="privacy-note"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-shield"/></svg>凭据保存在本机服务器，页面仅收到脱敏后的档案</p></form></section>
 </div><p class="bind-caption">绑定成功后，本页会调用本机服务器并直连校园平台。开跑窗口以平台实时返回为准。</p></section>
 <section id="dashboard-screen" class="screen" aria-labelledby="dashboard-title" hidden>
+<section id="auth-banner" class="auth-banner" role="alert" hidden aria-labelledby="auth-banner-title" aria-describedby="auth-banner-desc">
+  <span class="auth-banner-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><use href="#i-shield"/></svg></span>
+  <div class="auth-banner-body">
+    <strong id="auth-banner-title" class="auth-banner-title">平台授权已失效</strong>
+    <p id="auth-banner-desc" class="auth-banner-desc">预约任务已暂停，不会被记为失败。粘贴新的绑定码即可恢复；也可以稍后再处理，已有任务与记录都会保留。</p>
+    <p id="auth-banner-detail" class="auth-banner-detail" hidden></p>
+    <div class="auth-banner-actions"><button id="auth-rebind" class="button button-primary button-small" type="button"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-user"/></svg>重新授权 / 绑定</button><span class="auth-hint">已有任务保留，续期后自动继续</span></div>
+  </div>
+</section>
 <div class="dashboard-top"><div><p class="eyebrow">YOUR MOVEMENT, IN VIEW</p><h1 id="dashboard-title">你好，<span id="greeting-name">同学。</span></h1><p class="section-subtitle">安排下一次出发，让每个进度都清晰可见。</p></div><div class="clock">当前时间 · 北京时间<time id="dashboard-clock">—</time></div></div>
 <div class="dashboard-grid">
 <section class="card account-card" aria-labelledby="account-title"><div class="account-main"><div class="account-top"><div class="account-avatar"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-user"/></svg></div><span class="tag">已连接 · 真实身份</span></div><h2 id="account-title" class="account-name"><span id="user-name">—</span></h2><p id="user-school" class="account-school">—</p><div class="account-meta"><span id="user-student-id">—</span><span class="dot"></span><span id="user-weight">—</span></div><details id="account-details" class="account-details"><summary>查看完整资料<svg aria-hidden="true" focusable="false" class="icon icon-sm chevron"><use href="#i-chevron"/></svg></summary><dl><dt>学号</dt><dd id="user-student-id-full">—</dd><dt>体重</dt><dd id="user-weight-full">—</dd><dt>累计里程</dt><dd id="user-total-distance">—</dd><dt>累计次数</dt><dd id="user-total-runs">—</dd></dl></details></div>
 <div class="quota-block"><p class="quota-label">本学期进度</p><div class="quota-number"><strong id="quota-available">—</strong><span>次</span></div><div class="quota-meta"><span>学期标准 <b id="quota-reserved">—</b> 次</span><span>还差 <b id="quota-remaining">—</b> 次</span><span>总里程 <b id="quota-distance">—</b> km</span></div><p class="quota-free" id="quota-free" hidden>另：自由跑 <b id="quota-free-count">0</b> 次（平台记录可见，<strong>不计入学期成绩</strong>）</p><p class="quota-note" id="quota-note">进度取自平台 /stats 接口。</p><button id="recharge-button" class="button button-secondary button-wide button-small" type="button" data-info="semester-progress">学期标准怎么算？<svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-arrow"/></svg></button></div><div class="account-footer"><button id="refresh-dashboard" class="button button-ghost button-small" type="button"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-reset"/></svg>刷新视图</button><button id="switch-account" class="button button-ghost button-small" type="button"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-logout"/></svg>切换身份</button></div></section>
 <section class="card current-card" aria-labelledby="current-title"><div class="card-heading"><div><p class="eyebrow">IN PROGRESS</p><h2 id="current-title" style="margin-top:4px">当前任务</h2></div><span id="current-status" class="status" data-status="idle">暂无任务</span></div><div id="current-task"><div class="empty-state"><svg aria-hidden="true" focusable="false" class="icon empty-icon"><use href="#i-route"/></svg><div><strong>现在，留一点从容。</strong><p>提交一个任务后，就可以在这里查看进度。</p></div></div></div></section>
 <section class="card run-card" aria-labelledby="run-title"><div class="card-heading"><div><h2 id="run-title">安排一次跑步</h2><p class="section-subtitle">设置距离与时长，页面会实时对照平台规则。</p></div><span class="section-icon"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-route"/></svg></span></div><form id="run-form" novalidate><fieldset><legend class="sr-only">提交方式</legend><div id="run-mode-segment" class="segment run-mode" data-active="0"><label class="segment-label"><input type="radio" name="run-mode" value="now" checked><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-bolt"/></svg>立即提交</label><label class="segment-label"><input type="radio" name="run-mode" value="scheduled"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-calendar"/></svg>预约提交</label></div></fieldset>
-<div class="field"><label class="field-label" for="distance-km">距离（km）<span class="field-help" id="distance-help">按性别预填，可改</span></label><div class="stepper"><button type="button" class="button button-ghost button-small" data-step="distance-km" data-delta="-0.1">−0.1</button><input id="distance-km" name="distance-km" type="number" step="0.01" min="0.01" value="" inputmode="decimal" aria-describedby="compliance-note"><button type="button" class="button button-ghost button-small" data-step="distance-km" data-delta="0.1">+0.1</button></div></div>
-<div class="field"><label class="field-label" for="duration-sec">时长（秒）<span class="field-help" id="duration-help">按平台配速区间预填，可改</span></label><div class="stepper"><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="-10">−10</button><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="-1">−1</button><input id="duration-sec" name="duration-sec" type="number" step="1" min="1" value="600" inputmode="numeric" aria-describedby="compliance-note"><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="1">+1</button><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="10">+10</button></div></div>
+<div class="field"><label class="field-label" for="distance-km">距离（km）<span class="field-help" id="distance-help">按性别预填，可改</span></label><div class="stepper"><button type="button" class="button button-ghost button-small" data-step="distance-km" data-delta="-0.1">−0.1</button><input id="distance-km" name="distance-km" type="number" step="0.01" min="0.01" value="" inputmode="decimal" aria-describedby="compliance-note safety-pace-estimate safety-summary"><button type="button" class="button button-ghost button-small" data-step="distance-km" data-delta="0.1">+0.1</button></div></div>
+<div class="field"><label class="field-label" for="duration-sec">时长（秒）<span class="field-help" id="duration-help">按平台配速区间预填，可改</span></label><div class="stepper"><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="-10">−10</button><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="-1">−1</button><input id="duration-sec" name="duration-sec" type="number" step="1" min="1" value="600" inputmode="numeric" aria-describedby="compliance-note safety-pace-estimate safety-summary"><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="1">+1</button><button type="button" class="button button-ghost button-small" data-step="duration-sec" data-delta="10">+10</button></div><div class="safety-panel"><input id="duration-slider" class="safety-slider" type="range" min="1" max="86400" step="1" value="600" aria-label="时长滑块（秒）" aria-describedby="safety-summary"><div class="safety-meta"><span>拖动滑块，或用 ±1 / ±10 逐秒微调</span><output id="duration-display" for="duration-sec duration-slider">10 分 00 秒</output></div></div></div>
+<p id="safety-pace-estimate" class="safety-pace" role="status" aria-live="polite"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-clock"/></svg><span>预计配速</span><output id="pace-estimate">—</output></p>
+<p id="safety-summary" class="safety-note"></p>
+<p id="safety-sources" class="safety-note" hidden></p>
 <p id="compliance-note" class="run-note" role="status" aria-live="polite"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-info"/></svg><span id="compliance-text">正在读取平台规则…</span></p>
 <fieldset class="route-mode-field"><legend class="sr-only">跑步类型</legend><div id="route-mode-segment" class="segment route-mode" data-active="0"><label class="segment-label"><input type="radio" name="route-mode" value="campus" checked><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-route"/></svg>操场路线</label><label class="segment-label"><input type="radio" name="route-mode" value="free"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-bolt"/></svg>自由跑</label></div></fieldset>
 <div class="route-choice"><svg aria-hidden="true" focusable="false" class="icon route-map" viewBox="0 0 36 36"><rect x="7" y="3" width="22" height="30" rx="11"/><rect x="12" y="8" width="12" height="20" rx="6"/><path d="M7 18h5m12 0h5"/></svg><div><h3 id="route-title">操场路线</h3><p id="route-desc">先获取附近路线并选择</p></div><div class="route-distance"><span id="route-distance">1.2</span><small>km</small></div></div>
-<div class="field" id="route-pick-field"><label class="field-label" for="route-select">路线<span class="field-help" id="route-pick-help">未获取</span></label><div class="stepper"><select id="route-select" style="flex:1;min-width:0;padding:8px;border-radius:9px;border:1px solid var(--line);background:#fff" aria-describedby="route-pick-help"><option value="">未获取路线</option></select><button type="button" id="routes-fetch" class="button button-secondary button-small">获取附近路线</button></div><div id="routes-manual" style="margin-top:6px;display:none;gap:6px;align-items:center"><input id="manual-lat" type="number" step="0.000001" placeholder="纬度 lat" style="width:110px;padding:6px;border-radius:8px;border:1px solid var(--line)"><input id="manual-lng" type="number" step="0.000001" placeholder="经度 lng" style="width:110px;padding:6px;border-radius:8px;border:1px solid var(--line)"><button type="button" id="routes-fetch-manual" class="button button-ghost button-small">用此坐标获取</button></div></div><div id="schedule-fields" class="field" hidden><label class="field-label" for="schedule-datetime">预约时间<span class="field-help">北京时间</span></label><input id="schedule-datetime" name="schedule-datetime" type="datetime-local" step="60" aria-describedby="schedule-help"><p id="schedule-help" class="section-subtitle">到点由本机服务器自动提交；若平台届时不允许开跑，会记为失败并保留平台原文。</p></div><p id="run-message" class="form-message" role="status" aria-live="polite" hidden></p><div class="submit-row"><p id="run-submit-help">窗口外会自动排到下一个开跑时间，不必手填。</p><button id="run-submit" class="button button-primary" type="submit">提交跑步<svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-arrow"/></svg></button></div></form></section>
+<div class="field" id="route-pick-field"><label class="field-label" for="route-select">路线<span class="field-help" id="route-pick-help">未获取</span></label><div class="stepper"><select id="route-select" style="flex:1;min-width:0;padding:8px;border-radius:9px;border:1px solid var(--line);background:#fff" aria-describedby="route-pick-help"><option value="">未获取路线</option></select><button type="button" id="routes-fetch" class="button button-secondary button-small">获取附近路线</button></div><div id="routes-manual" style="margin-top:6px;display:none;gap:6px;align-items:center"><input id="manual-lat" type="number" step="0.000001" placeholder="纬度 lat" style="width:110px;padding:6px;border-radius:8px;border:1px solid var(--line)"><input id="manual-lng" type="number" step="0.000001" placeholder="经度 lng" style="width:110px;padding:6px;border-radius:8px;border:1px solid var(--line)"><button type="button" id="routes-fetch-manual" class="button button-ghost button-small">用此坐标获取</button></div></div><div id="schedule-fields" class="field" hidden>
+  <div class="schedule-planner" role="group" aria-labelledby="schedule-planner-title">
+    <p id="schedule-planner-title" class="sr-only">多日预约计划</p>
+    <div class="plan-step">
+      <div class="plan-label" id="schedule-mode-label">预约日期方式<small>北京时间 · 最多未来 30 天</small></div>
+      <div id="schedule-mode-segment" class="segment" data-active="0" role="group" aria-labelledby="schedule-mode-label">
+        <label class="segment-label"><input type="radio" name="schedule-mode" value="days" checked><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-calendar"/></svg>按天数</label>
+        <label class="segment-label"><input type="radio" name="schedule-mode" value="dates"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-calendar"/></svg>选日历</label>
+      </div>
+    </div>
+    <div id="schedule-days-panel" class="plan-step">
+      <label class="plan-label" for="schedule-days">连续预约天数<small>1–30 天 · 从明天起</small></label>
+      <div class="plan-day-control">
+        <button type="button" id="schedule-days-minus" class="button button-secondary button-small" aria-label="减少预约天数">−</button>
+        <input id="schedule-days" class="plan-days-input" name="schedule-days" type="number" inputmode="numeric" min="1" max="30" step="1" value="7" aria-describedby="schedule-days-hint">
+        <button type="button" id="schedule-days-plus" class="button button-secondary button-small" aria-label="增加预约天数">+</button>
+        <div class="plan-quick" role="group" aria-label="常用天数">
+          <button type="button" class="plan-quick-button" data-plan-days="7">7 天</button>
+          <button type="button" class="plan-quick-button" data-plan-days="14">14 天</button>
+          <button type="button" class="plan-quick-button" data-plan-days="30">30 天</button>
+        </div>
+      </div>
+      <p id="schedule-days-hint" class="plan-days-hint">从明天起连续安排；服务器会跳过不可预约的日期，并在预览中说明原因。</p>
+    </div>
+    <div id="schedule-calendar-panel" class="plan-step" hidden>
+      <div id="schedule-calendar-label" class="plan-label">未来 30 天<small>可多选；点选或取消日期</small></div>
+      <div class="plan-calendar" role="group" aria-labelledby="schedule-calendar-label">
+        <div class="plan-calendar-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div id="schedule-calendar-grid" class="plan-calendar-grid"></div>
+      </div>
+      <div class="calendar-summary"><span id="schedule-calendar-summary" role="status" aria-live="polite">已选 0 天</span><button type="button" id="schedule-calendar-clear" class="button button-ghost button-small">清空已选</button></div>
+    </div>
+    <div class="plan-step">
+      <div class="plan-label" id="schedule-time-label">每日预约时间<small>随机 / 预设 / 自定义</small></div>
+      <div class="plan-time-modes" role="radiogroup" aria-labelledby="schedule-time-label">
+        <label class="plan-time-option"><input type="radio" name="schedule-time-mode" value="random" checked>随机</label>
+        <label class="plan-time-option"><input type="radio" name="schedule-time-mode" value="preset">预设</label>
+        <label class="plan-time-option"><input type="radio" name="schedule-time-mode" value="custom">自定义</label>
+      </div>
+      <div id="schedule-time-random" class="plan-time-detail"><p class="plan-time-hint">由服务端在每天的开跑窗口内随机安排时间，预览会给出具体结果。</p></div>
+      <div id="schedule-time-preset-wrap" class="plan-time-detail" hidden><label class="plan-label" for="schedule-preset-time">预设时间</label><select id="schedule-preset-time" name="schedule-preset-time" aria-describedby="schedule-time-help"></select></div>
+      <div id="schedule-time-custom-wrap" class="plan-time-detail" hidden><label class="plan-label" for="schedule-custom-time">自定义时间<small>24 小时制 · 北京时间</small></label><input id="schedule-custom-time" name="schedule-custom-time" type="time" step="60" value="07:30" aria-describedby="schedule-time-help"></div>
+      <p id="schedule-time-help" class="plan-time-hint">更改天数、日期、时间或跑量后，需要重新预览再确认。</p>
+    </div>
+    <div class="plan-step">
+      <div class="plan-actions">
+        <button id="schedule-preview-btn" class="button button-secondary button-small" type="button"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-calendar"/></svg><span id="schedule-preview-label">预览计划</span></button>
+      </div>
+      <p id="schedule-plan-state" class="plan-state" role="status" aria-live="polite">设置好日期与时间后，先预览计划。</p>
+    </div>
+    <div id="schedule-preview" class="plan-preview" hidden aria-labelledby="schedule-preview-title">
+      <div class="plan-preview-head"><strong id="schedule-preview-title">计划预览</strong><span id="schedule-preview-summary" class="plan-preview-summary"></span></div>
+      <ul id="schedule-preview-rows" class="plan-rows"></ul>
+      <div id="schedule-skipped-wrap" class="plan-skipped" hidden><p class="plan-skipped-title">已跳过的日期</p><ul id="schedule-skipped"></ul></div>
+      <p id="schedule-policy-note" class="plan-policy" hidden></p>
+      <p id="schedule-token-help" class="plan-token-help" role="status" aria-live="polite" hidden></p>
+    </div>
+    <p id="schedule-help" class="section-subtitle">预览不会创建任务。确认后一次性取得令牌并创建批次；到点由本机服务器自动提交，窗口外会保留待重试并显示原因。</p>
+  </div>
+</div><p id="run-message" class="form-message" role="status" aria-live="polite" hidden></p><div class="submit-row"><p id="run-submit-help">窗口外会自动排到下一个开跑时间，不必手填。</p><button id="run-submit" class="button button-primary" type="submit"><span id="run-submit-label">提交跑步</span><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-arrow"/></svg></button></div></form></section>
 <section class="card queue-card" aria-labelledby="queue-title"><div class="card-heading"><div><h2 id="queue-title">接下来的安排<span id="queue-count" class="count-badge">0</span></h2><p class="section-subtitle">按预约时间依次执行，同一时刻只运行一个任务。</p></div><svg aria-hidden="true" focusable="false" class="icon" style="color:#8298b1"><use href="#i-calendar"/></svg></div><div id="queue-list" class="queue-list"><div class="empty-state queue-empty"><svg aria-hidden="true" focusable="false" class="icon empty-icon"><use href="#i-calendar"/></svg><div><strong>你的时间，由你安排。</strong><p>预约的任务会出现在这里。</p></div></div></div></section>
 <section class="card records-card" aria-labelledby="records-title"><div class="card-heading"><div><h2 id="records-title">每一步，都有记录<span id="records-count" class="count-badge">0</span></h2><p class="section-subtitle">平台已录入的记录与本机提交日志并列。</p></div><button id="refresh-records" class="button button-ghost button-small" type="button"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-reset"/></svg>刷新</button></div><div id="records-header" class="records-header" aria-hidden="true"><span>来源 / 编号</span><span>结束时间</span><span>距离</span><span>时长</span><span>配速</span><span>状态</span></div><div id="records-list" class="records-list"><div class="empty-state" style="margin-top:16px"><svg aria-hidden="true" focusable="false" class="icon empty-icon"><use href="#i-route"/></svg><div><strong>第一条记录，正在路上。</strong><p>提交跑步后，结果会保留在这里。</p></div></div></div><p class="records-footnote" id="records-footnote">「平台」为校园平台返回的真实记录，「本机」为本服务器发出的提交日志。两者并列展示以便核对。</p></section>
 
@@ -114,6 +271,24 @@ textarea::placeholder{color:var(--muted)}
 <div id="toast" class="toast glass" role="status" aria-live="polite" hidden><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-check"/></svg><span id="toast-message"></span></div>
 <dialog id="info-dialog" class="glass" aria-labelledby="info-dialog-title" aria-describedby="info-dialog-description"><div class="dialog-symbol"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-info"/></svg></div><h2 id="info-dialog-title">说明</h2><p id="info-dialog-description">—</p><p id="info-dialog-caption" class="dialog-caption">—</p><div class="dialog-actions"><button id="info-dialog-cancel" class="button button-secondary" type="button" hidden>取消</button><button id="info-dialog-confirm" class="button button-primary" type="button">知道了</button></div></dialog>
 <dialog id="reset-dialog" class="glass" aria-labelledby="reset-dialog-title" aria-describedby="reset-dialog-description"><div class="dialog-symbol danger"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-reset"/></svg></div><h2 id="reset-dialog-title">重新开始这次体验？</h2><p id="reset-dialog-description">将清空当前标签页中的身份、任务与记录，恢复 5 次额度和初始时间，并返回未绑定状态。</p><div class="dialog-actions"><button id="reset-cancel" class="button button-secondary" type="button">保留当前体验</button><button id="reset-confirm" class="button button-danger" type="button">确认重置</button></div></dialog>
+<dialog id="reauth-dialog" class="glass reauth-dialog" aria-labelledby="reauth-title" aria-describedby="reauth-desc">
+  <div class="dialog-symbol"><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-user"/></svg></div>
+  <h2 id="reauth-title">重新授权，继续安排。</h2>
+  <p id="reauth-desc">平台登录状态可能已过期。粘贴一段新的绑定码即可恢复；已有预约与记录都会保留，已暂停的任务会自动继续。</p>
+  <form id="reauth-form" novalidate>
+    <div class="field">
+      <label class="field-label" for="reauth-code">新的绑定码<span class="field-help">Base64 文本</span></label>
+      <textarea id="reauth-code" name="code" placeholder="粘贴「取码工具」输出的新绑定码…" spellcheck="false" autocomplete="off"></textarea>
+      <button id="reauth-paste" class="button button-ghost button-small code-action" type="button"><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-bolt"/></svg>从剪贴板粘贴</button>
+    </div>
+    <p id="reauth-message" class="form-message" role="status" aria-live="polite" hidden></p>
+    <div class="reauth-actions">
+      <button id="reauth-cancel" class="button button-secondary" type="button">稍后处理</button>
+      <button id="reauth-submit" class="button button-primary" type="submit"><span id="reauth-submit-label">重新授权</span><svg aria-hidden="true" focusable="false" class="icon icon-sm"><use href="#i-arrow"/></svg></button>
+    </div>
+  </form>
+  <p class="privacy-note">凭据只保存在本机服务器，页面不接触 token。绑定码由「取码工具」从微信中读取。</p>
+</dialog>
 <template id="task-template"><article class="task-item"><div class="task-time"><span data-role="time"></span><small data-role="date"></small></div><div class="task-info"><h3 data-role="title">操场路线</h3><p class="task-meta"><span data-role="distance"></span><span data-role="duration"></span><span data-role="id"></span></p><p data-role="note" class="section-subtitle" hidden></p></div><div class="task-actions"><span data-role="status" class="status"></span><button class="button button-ghost button-small" type="button" data-action="cancel-task">取消预约</button></div></article></template>
 <template id="current-task-template"><div class="current-task-active"><article class="task-item"><div class="task-info"><h3 data-role="title">操场路线</h3><p class="task-meta"><span data-role="id"></span><span data-role="distance"></span><span data-role="duration"></span></p></div><div class="task-actions"><span data-role="status" class="status"></span></div></article><div class="task-progress" aria-hidden="true"><span data-role="progress"></span></div><p class="progress-meta" data-role="pace" hidden><svg aria-hidden="true" focusable="false" class="icon"><use href="#i-play"/></svg><span data-role="pace-text">—</span><span class="progress-replay" data-role="replay-note" hidden></span></p><p data-role="note" class="section-subtitle">到点后由本机服务器自动提交。</p></div></template>
 <template id="record-template"><article class="record-item"><span class="record-id" data-role="id"></span><span class="record-date" data-role="date"></span><span class="record-stat"><span class="record-mobile-label">距离</span><span data-role="distance"></span></span><span class="record-stat"><span class="record-mobile-label">时长</span><span data-role="duration"></span></span><span class="record-stat"><span class="record-mobile-label">配速</span><span data-role="pace"></span></span><span><span data-role="status" class="status"></span></span></article></template>
@@ -128,12 +303,47 @@ textarea::placeholder{color:var(--muted)}
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, '0');
   const TZ = 'Asia/Shanghai';
+  const beijingDateKey = (ms) => {
+    const d = new Date(ms + 8 * 3600e3);
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  };
+  const beijingHm = (ms) => {
+    const d = new Date(ms + 8 * 3600e3);
+    return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  };
+  const beijingWeekday = (ms) => '日一二三四五六'[new Date(ms + 8 * 3600e3).getUTCDay()];
+  function beijingMidnight(ms) {
+    const d = new Date(ms + 8 * 3600e3);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 8 * 3600e3;
+  }
+  function parseBeijingDate(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    if (!m) return null;
+    const Y = +m[1], M = +m[2], D = +m[3];
+    if (M < 1 || M > 12 || D < 1 || D > 31) return null;
+    const ms = Date.UTC(Y, M - 1, D) - 8 * 3600e3;
+    if (beijingDateKey(ms) !== s) return null;
+    return ms;
+  }
+  function fmtCountdown(ms) {
+    const sec = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return m >= 100 ? `${Math.floor(m / 60)}:${pad(m % 60)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+  function fmtDur(sec) {
+    const n = Math.max(0, Math.round(Number(sec) || 0));
+    const m = Math.floor(n / 60), s = n % 60;
+    return m >= 60 ? `${Math.floor(m / 60)} 小时 ${pad(m % 60)} 分 ${pad(s)} 秒` : (m ? `${m} 分 ${pad(s)} 秒` : `${s} 秒`);
+  }
+  const truncate = (v, n) => { const s = String(v == null ? '' : v); return s.length > n ? s.slice(0, n) + '…' : s; };
 
   // ---------- 网络 ----------
   async function apiGet(path) {
     try {
       const r = await fetch(path, { headers: { accept: 'application/json' } });
-      return { status: r.status, body: await r.json().catch(() => null) };
+      const body = await r.json().catch(() => null);
+      observeAuthSignal(body);
+      return { status: r.status, body };
     } catch (e) { return { status: 0, body: { ok: false, error: '无法连接本机服务器：' + e.message } }; }
   }
   async function apiSend(method, path, payload) {
@@ -142,7 +352,9 @@ textarea::placeholder{color:var(--muted)}
         method, headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload || {}),
       });
-      return { status: r.status, body: await r.json().catch(() => null) };
+      const body = await r.json().catch(() => null);
+      observeAuthSignal(body);
+      return { status: r.status, body };
     } catch (e) { return { status: 0, body: { ok: false, error: '请求失败：' + e.message } }; }
   }
   const apiPost = (p, b) => apiSend('POST', p, b);
@@ -185,10 +397,21 @@ textarea::placeholder{color:var(--muted)}
   let dialogReturnFocus = null;
   let confirmAction = null;
   let busy = false;
+  let authSignal = false;           // 任一接口回传 needsAuth:true 时点亮授权横幅
+  let safetySig = null;             // 最近一次应用的安全区间签名
+  let schedulePreviewData = null;   // POST /schedule/preview（与干跑 previewData 分开）
+  let schedulePreviewKey = null;    // 预览对应的请求快照；设置变化后必须重新预览
+  let scheduleToken = null;         // { value, expiresAt }
+  let scheduleEpoch = 0;            // 作废在途预览/确认响应
+  let selectedDates = new Set();    // 日历多选（北京时间 YYYY-MM-DD）
+  let calendarDayKey = null;
+  let customTimeTouched = false;
+  let reauthBusy = false;
 
   const infoDialog = $('info-dialog');
   const resetDialog = $('reset-dialog');
-  const messageTargets = ['bind-message', 'run-message', 'console-message'];
+  const reauthDialog = $('reauth-dialog');
+  const messageTargets = ['bind-message', 'run-message', 'console-message', 'reauth-message'];
 
   // ---------- 反馈 ----------
   function announce(message, target, error) {
@@ -250,7 +473,7 @@ textarea::placeholder{color:var(--muted)}
     resetDialog.showModal();
   }
 
-  for (const dlg of [infoDialog, resetDialog]) {
+  for (const dlg of [infoDialog, resetDialog, reauthDialog]) {
     dlg.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab') return;
       // 只收真正可聚焦的元素：SVG <use href> 会命中 [href] 却不可聚焦，
@@ -292,33 +515,157 @@ textarea::placeholder{color:var(--muted)}
   function runMode() { return document.querySelector('input[name="run-mode"]:checked').value; }
   function isFree() { return routeMode() === 'free'; }
 
-  // 默认值只在首次拿到 /rules 时填一次。之后刷新不覆盖用户改动 —— 否则每 20 秒静默刷新
-  // 都会把用户刚调好的距离/时长打回去。
+  // ---------- U09 安全窗口 / 默认推荐 ----------
+  function finiteNum(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    if (typeof v === 'string' && v.trim() !== '') { const n = Number(v); return Number.isFinite(n) ? n : null; }
+    return null;
+  }
+  // 服务端新契约是顶层 timeRange/distRange（另有 safety 计划字段）。两者取其一，
+  // 都没有时回退到旧 /rules 的 min/max 字段，再没有才用宽泛的通用回退。
+  function getSafety() {
+    const r = rules || {};
+    const safe = (r.safety && typeof r.safety === 'object') ? r.safety : {};
+    const durObj = (safe.duration && typeof safe.duration === 'object') ? safe.duration : {};
+    const distObj = (safe.distance && typeof safe.distance === 'object') ? safe.distance : {};
+    const tr = (r.timeRange && typeof r.timeRange === 'object') ? r.timeRange : {};
+    const dr = (r.distRange && typeof r.distRange === 'object') ? r.distRange : {};
+    const paceObj = (safe.pace && typeof safe.pace === 'object') ? safe.pace : {};
+    const pick = (a, b, c) => { const x = finiteNum(a); if (x !== null) return x; const y = finiteNum(b); if (y !== null) return y; return finiteNum(c); };
+    const defs = serverDefaults || {};
+    let dMin = pick(durObj.min, tr.min, r.minDuration);
+    let dMax = pick(durObj.max, tr.max, r.maxDuration);
+    let dStep = pick(durObj.step, tr.step, null);
+    let dDef = pick(durObj.default, tr.default, defs.durationSec);
+    let kMin = pick(distObj.min, dr.min, r.minDistance);
+    let kMax = pick(distObj.max, dr.max, r.maxDistance);
+    let kDef = pick(distObj.default, dr.default, defs.distanceKm);
+    const explicit = [durObj.min, durObj.max, distObj.min, distObj.max, tr.min, tr.max, dr.min, dr.max].some((v) => finiteNum(v) !== null);
+    if (dMin === null) dMin = 1;
+    if (dMax === null) dMax = 86400;
+    dMin = Math.max(1, Math.round(dMin));
+    dMax = Math.max(dMin, Math.round(dMax));
+    if (dStep === null || !(dStep >= 1)) dStep = 1;
+    dStep = Math.round(dStep);
+    if (dDef === null) dDef = 600;
+    dDef = Math.min(dMax, Math.max(dMin, Math.round(dDef)));
+    if (kMin === null) kMin = 0.01;
+    kMin = Math.max(0.01, Math.round(kMin * 100) / 100);
+    if (kMax === null) {
+      const pMin = finiteNum(r.minPace);
+      if (pMin && pMin > 0 && finiteNum(r.maxDuration) !== null) kMax = Math.floor((r.maxDuration / pMin) * 100) / 100;
+      else kMax = 100;
+    }
+    kMax = Math.max(kMin, Math.round(kMax * 100) / 100);
+    if (kDef === null) kDef = 1.2;
+    kDef = Math.min(kMax, Math.max(kMin, Math.round(kDef * 100) / 100));
+    let sources = safe.sources;
+    if (sources == null) sources = tr.sources != null ? tr.sources : dr.sources;
+    if (sources == null && r.policy && typeof r.policy === 'object') sources = r.policy.sources || r.policy.source;
+    return {
+      duration: { min: dMin, max: dMax, step: dStep, default: dDef },
+      distance: { min: kMin, max: kMax, default: kDef },
+      pace: { min: pick(paceObj.min, null, r.minPace), max: pick(paceObj.max, null, r.maxPace) },
+      sources, explicit,
+    };
+  }
+  function safetySourceText(s) {
+    const val = s.sources;
+    let text = '';
+    if (typeof val === 'string') text = val;
+    else if (Array.isArray(val)) text = val.map((x) => typeof x === 'string' ? x : ((x && (x.label || x.name || x.source || x.kind)) || '')).filter(Boolean).join(' / ');
+    else if (val && typeof val === 'object') text = String(val.label || val.name || val.source || val.kind || '');
+    if (text) return '安全区间来源：' + truncate(text, 120);
+    if (s.explicit) return '安全区间来源：服务端下发';
+    return rules ? '安全区间来源：旧规则字段回退（服务端未下发 safety / timeRange）' : '安全区间来源：本地通用回退（平台规则尚未取到）';
+  }
+  function clampSafetyInputs(opts) {
+    const s = getSafety();
+    const skipFocused = Boolean(opts && opts.skipFocused);
+    let changed = false;
+    const clampOne = (id, kind) => {
+      const el = $(id);
+      if (!el || (skipFocused && document.activeElement === el)) return;
+      const raw = Number(el.value);
+      let v = Number.isFinite(raw) ? raw : (kind === 'duration' ? s.duration.default : s.distance.default);
+      if (kind === 'duration') v = Math.min(s.duration.max, Math.max(s.duration.min, Math.round(v)));
+      else v = +Math.min(s.distance.max, Math.max(s.distance.min, v)).toFixed(2);
+      const next = String(v);
+      if (el.value !== next) { el.value = next; changed = true; }
+    };
+    clampOne('distance-km', 'distance');
+    clampOne('duration-sec', 'duration');
+    return changed;
+  }
+  function applySafetyBounds() {
+    const s = getSafety();
+    const dk = $('distance-km'), ds = $('duration-sec'), slider = $('duration-slider');
+    if (dk) { dk.min = String(s.distance.min); dk.max = String(s.distance.max); }
+    if (ds) { ds.min = String(s.duration.min); ds.max = String(s.duration.max); }
+    if (slider) { slider.min = String(s.duration.min); slider.max = String(s.duration.max); slider.step = String(s.duration.step); }
+    const sig = JSON.stringify([s.duration, s.distance]);
+    if (safetySig !== sig) { safetySig = sig; syncPresetOptions(s); }
+  }
+  function updateSafetyReadouts() {
+    const s = getSafety();
+    const dkRaw = Number($('distance-km').value), dsRaw = Number($('duration-sec').value);
+    const dkOk = Number.isFinite(dkRaw) && dkRaw > 0;
+    const dsOk = Number.isFinite(dsRaw) && dsRaw > 0;
+    const slider = $('duration-slider');
+    if (slider) {
+      if (dsOk) slider.value = String(Math.min(s.duration.max, Math.max(s.duration.min, Math.round(dsRaw))));
+      slider.setAttribute('aria-valuetext', dsOk ? `${fmtDur(Math.round(dsRaw))}（${Math.round(dsRaw)} 秒）` : '未设置');
+    }
+    const durOut = $('duration-display');
+    if (durOut) durOut.textContent = dsOk ? `${fmtDur(Math.round(dsRaw))}（${Math.round(dsRaw)} 秒）` : '—';
+    const paceOut = $('pace-estimate');
+    const paceLine = $('safety-pace-estimate');
+    const pace = (dkOk && dsOk) ? dsRaw / dkRaw : NaN;
+    if (paceOut) paceOut.textContent = Number.isFinite(pace) ? `${paceStr(pace)} / km · ${Math.round(pace)} 秒/公里` : '—';
+    if (paceLine) {
+      const outOfPace = Number.isFinite(pace) && ((s.pace.min !== null && pace < s.pace.min) || (s.pace.max !== null && pace > s.pace.max));
+      paceLine.dataset.tone = outOfPace ? 'warn' : '';
+    }
+    const summary = $('safety-summary');
+    if (summary) {
+      summary.textContent = `安全范围：时长 ${s.duration.min}–${s.duration.max} 秒，距离 ${s.distance.min}–${s.distance.max} km；超出会自动夹回。`;
+    }
+    const src = $('safety-sources');
+    if (src) { src.textContent = safetySourceText(s); src.hidden = false; }
+  }
+
+  // 默认值只在规则签名变了时填：同一套规则下刷新不覆盖用户刚调好的距离/时长。
+  // 签名含安全区间，平台上下限或校规推荐值变化后会重新给出推荐默认。
   function ruleSignature() {
     const r = rules || {};
-    return [r.schoolId, r.sex, r.minDistance, r.minDuration, r.maxDuration, r.minPace, r.maxPace].join('_');
+    const s = getSafety();
+    return [r.schoolId, r.sex, r.minDistance, r.minDuration, r.maxDuration, r.minPace, r.maxPace,
+      s.duration.min, s.duration.max, s.duration.step, s.duration.default,
+      s.distance.min, s.distance.max, s.distance.default].join('_');
   }
-  // 默认值只在「规则签名变了」时填。同一套规则下不动 —— 否则每 20 秒静默刷新会把用户
-  // 刚调好的距离/时长打回去。注意签名里不含 runAvailableNow：那是时段性的，不该重置用户参数。
   function applyDefaults() {
-    if (!serverDefaults) return;
     const sig = ruleSignature();
     if (sig === defaultsSig) return;
     defaultsSig = sig;
+    const s = getSafety();
     const dk = $('distance-km'), ds = $('duration-sec');
-    if (dk) dk.value = serverDefaults.distanceKm;
-    if (ds) ds.value = serverDefaults.durationSec;
+    const newD = s.distance.default, newT = s.duration.default;
+    let changed = false;
+    if (dk && dk.value !== String(newD)) { dk.value = String(newD); changed = true; }
+    if (ds && ds.value !== String(newT)) { ds.value = String(newT); changed = true; }
+    applySafetyBounds();
+    clampSafetyInputs();
+    syncPlannerDefaults(s);
+    if (changed) invalidateSchedulePreview();
   }
 
   function updateHints() {
-    const r = rules || {};
+    const s = getSafety();
     const dh = $('distance-help'), sh = $('duration-help');
-    if (dh) dh.textContent = typeof r.minDistance === 'number' ? `平台下限 ${r.minDistance.toFixed(2)}` : '按性别预填，可改';
-    if (sh) {
-      const a = typeof r.minDuration === 'number' ? r.minDuration : null;
-      const b = typeof r.maxDuration === 'number' ? r.maxDuration : null;
-      sh.textContent = (a !== null && b !== null) ? `平台区间 ${a} ~ ${b}` : '按平台配速区间预填，可改';
-    }
+    if (dh) dh.textContent = `安全范围 ${s.distance.min}–${s.distance.max} km · 可改`;
+    if (sh) sh.textContent = `安全范围 ${s.duration.min}–${s.duration.max} 秒 · 可改`;
+    syncPresetOptions(s);
+    syncPlannerDefaults(s);
   }
   function setBackendBadge(isDemo) {
     const el = $('backend-badge');
@@ -372,8 +719,12 @@ textarea::placeholder{color:var(--muted)}
     if (el) el.textContent = c.text;
     const note = $('compliance-note');
     if (note) note.dataset.tone = c.ok ? 'success' : (c.unknown ? '' : 'error');
-    // ★ 按钮只在「有真错误」或「忙」时禁用。窗口外不再禁用：提交会自动落窗。
-    $('run-submit').disabled = busy || (c.ok === false && !c.unknown);
+    updateSafetyReadouts();
+    const scheduled = !isFree() && runMode() === 'scheduled';
+    // ★ 按钮只在「有真错误」、预约计划未就绪或「忙」时禁用。窗口外不再禁用：提交会自动落窗。
+    $('run-submit').disabled = busy || (c.ok === false && !c.unknown) || (scheduled && !scheduleReady());
+    const previewBtn = $('schedule-preview-btn');
+    if (previewBtn) previewBtn.disabled = Boolean(busy) || (scheduled && Boolean(planInputProblem()));
     return c;
   }
 
@@ -435,8 +786,9 @@ textarea::placeholder{color:var(--muted)}
   // runs[]：at 是 UTC ISO 带 Z 的字符串，由 /run 与调度器各写一次。
   function pendingFromSchedule(e) {
     // 预约只可能是校园跑：后端对 FREE + plannedAt 直接 400
-    return { key: e.id, runType: 'CAMPUS', distanceKm: e.distanceKm, durationSec: e.durationSec,
-             plannedAt: e.plannedAt, settledAt: 0, status: 'pending', reason: '' };
+    return { key: e.id, jobId: e.id, runType: 'CAMPUS', distanceKm: e.distanceKm, durationSec: e.durationSec,
+             plannedAt: e.plannedAt, settledAt: 0, status: 'pending', reason: jobErrorText(e),
+             needsAuth: flaggedAuth(e), nextAttemptAt: finiteNum(e.nextAttemptAt), attempts: e.attempts || 0 };
   }
 
   function settledFromSchedule(e) {
@@ -471,6 +823,114 @@ textarea::placeholder{color:var(--muted)}
     }
   }
 
+  // ---------- 预约队列（全部状态）----------
+  const SCHEDULE_STATUS_TEXT = { pending: '已预约', running: '执行中', success: '已完成', failed: '失败', cancelled: '已取消' };
+  function jobErrorText(job) { return String((job && (job.lastError || job.reason || job.error)) || '').trim(); }
+  function renderQueue(sched) {
+    const list = $('queue-list');
+    if (!list) return;
+    const activeEl = document.activeElement;
+    const focusTaskId = activeEl && activeEl.dataset && activeEl.dataset.action === 'cancel-task' && list.contains(activeEl) ? activeEl.dataset.taskId : null;
+    const rank = { running: 0, pending: 1, failed: 2, success: 3, cancelled: 4 };
+    const jobs = (Array.isArray(sched) ? sched.slice() : []).sort((a, b) => {
+      const ra = rank[a.status] !== undefined ? rank[a.status] : 2.5;
+      const rb = rank[b.status] !== undefined ? rank[b.status] : 2.5;
+      if (ra !== rb) return ra - rb;
+      const ta = finiteNum(a.plannedAt) || 0, tb = finiteNum(b.plannedAt) || 0;
+      if ((a.status === 'pending' || a.status === 'running') && (b.status === 'pending' || b.status === 'running')) return ta - tb;
+      return (finiteNum(b.finishedAt) || tb) - (finiteNum(a.finishedAt) || ta);
+    });
+    const nodes = jobs.map((job) => {
+      const node = instantiate('task-template');
+      const raw = String(job.status || 'pending');
+      const flagged = flaggedAuth(job);
+      const planned = finiteNum(job.plannedAt);
+      const nextAt = finiteNum(job.nextAttemptAt);
+      const err = jobErrorText(job);
+      let label = SCHEDULE_STATUS_TEXT[raw] || raw;
+      let tone = raw === 'pending' ? 'scheduled' : (raw === 'running' ? 'ready' : (raw === 'success' ? 'success' : (raw === 'failed' ? 'failed' : 'idle')));
+      if (raw === 'pending') {
+        if (flagged) { label = '待重新授权'; tone = 'waiting'; }
+        else if (nextAt !== null && nextAt > Date.now()) { label = '等待重试'; tone = 'waiting'; }
+        else if (planned !== null && planned <= Date.now()) { label = '等待调度'; tone = 'ready'; }
+      } else if (raw === 'running') {
+        if (flagged) { label = '待重新授权'; tone = 'waiting'; } else { label = '执行中'; tone = 'ready'; }
+      }
+      node.dataset.jobStatus = raw;
+      node.dataset.taskId = String(job.id == null ? '' : job.id);
+      role(node, 'time', planned !== null ? beijingHm(planned) : '—');
+      role(node, 'date', planned !== null ? beijingDateKey(planned).slice(5).replace('-', '/') : '—');
+      role(node, 'distance', Number.isFinite(job.distanceKm) ? `${job.distanceKm} km` : '—');
+      role(node, 'duration', Number.isFinite(job.durationSec) ? `${job.durationSec}s` : '—');
+      role(node, 'id', job.id != null ? String(job.id) : '—');
+      const routeHit = myRoutes.find((r) => r.routeId === job.routeId);
+      role(node, 'title', routeHit && routeHit.name ? routeHit.name : '操场路线');
+      const badge = role(node, 'status', label);
+      setStatus(badge, label, tone);
+      badge.dataset.jobStatus = raw;
+      const note = role(node, 'note', '');
+      note.textContent = '';
+      note.hidden = false;
+      const add = (text) => note.append(document.createTextNode(text));
+      const addCountdown = (until) => {
+        const span = document.createElement('span');
+        span.dataset.countdownUntil = String(until);
+        span.textContent = fmtCountdown(until - Date.now());
+        note.append(span);
+      };
+      if (raw === 'pending') {
+        if (flagged) {
+          add('授权已失效，任务暂停但不会被记为失败；重新授权后会自动继续。');
+          if (err) add(' 最近错误：' + truncate(err, 200));
+        } else if (nextAt !== null && nextAt > Date.now()) {
+          add('暂未跑成，等待自动重试：将在 ');
+          addCountdown(nextAt);
+          add(' 后重试' + (job.attempts ? `（已尝试 ${job.attempts} 次）` : '') + '。');
+          if (err) add(' 最近错误：' + truncate(err, 200));
+        } else {
+          add(planned !== null ? `等待 ${fmtShort(planned)}（北京时间）到点后自动提交。` : '等待调度执行。');
+        }
+      } else if (raw === 'running') {
+        if (flagged) {
+          add('执行中遇到授权失效，任务已暂停；重新授权后会自动继续。');
+          if (err) add(' 最近错误：' + truncate(err, 200));
+        } else {
+          add(err ? '正在执行；最近错误：' + truncate(err, 200) : '到点任务正在执行。');
+        }
+      } else if (raw === 'success') {
+        add(job.finishedAt ? `已完成 · ${fmtShort(job.finishedAt)}（北京时间）` : '已完成。');
+      } else if (raw === 'failed') {
+        add('失败原因：' + (err ? truncate(err, 240) : '未记录'));
+      } else if (raw === 'cancelled') {
+        add(job.finishedAt ? `已取消，不再自动执行 · ${fmtShort(job.finishedAt)}` : '已取消，不再自动执行。');
+      } else {
+        add(err ? `状态 ${raw}：${truncate(err, 200)}` : `状态 ${raw}`);
+      }
+      const btn = node.querySelector('[data-action="cancel-task"]');
+      if (btn) {
+        btn.dataset.taskId = job.id;
+        btn.hidden = raw !== 'pending';
+        btn.setAttribute('aria-label', `取消预约 ${job.id}${planned !== null ? '（' + fmtShort(planned) + '）' : ''}`);
+      }
+      return node;
+    });
+    list.replaceChildren(...(nodes.length ? nodes : [instantiate('empty-queue-template')]));
+    $('queue-count').textContent = String(nodes.length);
+    if (focusTaskId) {
+      const again = [...list.querySelectorAll('[data-action="cancel-task"]')].find((b) => b.dataset.taskId === focusTaskId);
+      if (again && !again.hidden) again.focus();
+    }
+  }
+  function updateCountdowns() {
+    document.querySelectorAll('[data-countdown-until]').forEach((el) => {
+      const until = Number(el.dataset.countdownUntil);
+      if (!Number.isFinite(until)) return;
+      const left = until - Date.now();
+      el.textContent = fmtCountdown(Math.max(0, left));
+    });
+    updateTokenHelp();
+  }
+
   function render() {
     const bound = Boolean(appState && appState.user);
     $('bind-screen').hidden = bound;
@@ -479,6 +939,7 @@ textarea::placeholder{color:var(--muted)}
     $('mode-badge').textContent = bound ? '已连接' : '未连接';
     $('dashboard-clock').textContent = fmtClock(Date.now());
     $('dashboard-clock').dateTime = new Date().toISOString();
+    updateAuthBanner();
 
     const sched = (appState && appState.schedules) || [];
     const localRuns = (appState && appState.runs) || [];
@@ -573,12 +1034,17 @@ textarea::placeholder{color:var(--muted)}
       // 徽章文案与色调。success 以前在前端被静默忽略，任务一成功就从卡里消失，
       // 也就没机会回放 —— 这里补上。
       let text, tone;
+      const sessionAuth = current.status === 'running' && current.session && flaggedAuth(current.session);
       if (current.status === 'running') {
-        text = '跑步中'; tone = 'ready';
+        text = sessionAuth ? '待重新授权' : '跑步中'; tone = sessionAuth ? 'waiting' : 'ready';
       } else if (isPending) {
-        const due = current.plannedAt <= Date.now();
-        text = due ? '等待调度' : '已预约';
-        tone = due ? 'ready' : 'scheduled';
+        if (current.needsAuth) { text = '待重新授权'; tone = 'waiting'; }
+        else if (current.nextAttemptAt !== null && current.nextAttemptAt > Date.now()) { text = '等待重试'; tone = 'waiting'; }
+        else {
+          const due = current.plannedAt <= Date.now();
+          text = due ? '等待调度' : '已预约';
+          tone = due ? 'ready' : 'scheduled';
+        }
       } else if (current.status === 'failed') {
         text = '失败'; tone = 'failed';
       } else {
@@ -588,9 +1054,15 @@ textarea::placeholder{color:var(--muted)}
       setStatus($('current-status'), text, tone);
 
       role(node, 'note', current.status === 'running'
-        ? `会话 #${current.session.sessionId} 已建立，真实计时中。可以关掉这个页面，本机进程保持运行即可。`
+        ? (sessionAuth
+          ? '授权已失效，当前会话已保留；重新授权后会自动继续，不会记为失败。'
+          : `会话 #${current.session.sessionId} 已建立，真实计时中。可以关掉这个页面，本机进程保持运行即可。`)
         : (isPending
-          ? `预约时间 ${fmtShort(current.plannedAt)}（北京时间）。到点后由本机服务器自动提交。`
+          ? (current.needsAuth
+            ? `等待重新授权（原计划 ${fmtShort(current.plannedAt)}，北京时间）。授权恢复后会自动继续。` + (current.reason ? ` 最近错误：${truncate(current.reason, 180)}` : '')
+            : (current.nextAttemptAt !== null && current.nextAttemptAt > Date.now()
+              ? `计划 ${fmtShort(current.plannedAt)}（北京时间），上次未跑成${current.reason ? '：' + truncate(current.reason, 160) : ''}；即将自动重试。`
+              : `预约时间 ${fmtShort(current.plannedAt)}（北京时间）。到点后由本机服务器自动提交。`))
           : (current.status === 'failed'
             ? `失败原因：${current.reason || '未记录'}`
             : `完成时间 ${fmtShort(current.settledAt)}（北京时间）· ${isFree ? '自由跑不计学期成绩' : '已计入学期成绩'}`)));
@@ -623,25 +1095,8 @@ textarea::placeholder{color:var(--muted)}
       curBox.replaceChildren(node);
     }
 
-    // 预约队列
-    const qNodes = sched.filter((s) => s.status === 'pending').map((job) => {
-      const node = instantiate('task-template');
-      role(node, 'time', fmtShort(job.plannedAt));
-      role(node, 'date', fmtShort(job.plannedAt));
-      role(node, 'distance', `${job.distanceKm} km`);
-      role(node, 'duration', `${job.durationSec}s`);
-      role(node, 'id', job.id);
-      role(node, 'title', '操场路线');
-      const note = role(node, 'note', `等待 ${fmtShort(job.plannedAt)} 到点后自动提交`);
-      note.hidden = false;
-      setStatus(role(node, 'status', '已预约'), '已预约', 'scheduled');
-      const btn = node.querySelector('[data-action="cancel-task"]');
-      btn.dataset.taskId = job.id;
-      btn.setAttribute('aria-label', `取消预约 ${job.id}`);
-      return node;
-    });
-    $('queue-list').replaceChildren(...(qNodes.length ? qNodes : [instantiate('empty-queue-template')]));
-    $('queue-count').textContent = String(qNodes.length);
+    // 预约队列：所有状态都展示，重试/授权待办一眼可见
+    renderQueue(sched);
 
     // 记录：平台 + 本机并列
     // 复用进度卡那段已解析好的平台列表（null = 没取到，[] = 取到但空）
@@ -689,61 +1144,737 @@ textarea::placeholder{color:var(--muted)}
     $('records-count').textContent = String(rNodes.length);
     $('records-header').hidden = rNodes.length === 0;
 
-    // 预约时间输入
-    const dt = $('schedule-datetime');
-    dt.min = localInput(Date.now() + 60000);
-    if (!dt.value) dt.value = localInput(Date.now() + 30 * 60000);
-
     $('route-distance').textContent = $('distance-km').value || '—';
     updateMode();
-    updateCompliance();
   }
 
   function updateMode() {
     const free = isFree();
-    // 自由跑不支持预约：FREE 不计成绩，排队执行没有意义，调度器也不必认识它
+    // 自由跑不支持预约：FREE 不计成绩，排队执行没有意义
     if (free) {
       const nowRadio = document.querySelector('input[name="run-mode"][value="now"]');
       if (nowRadio && !nowRadio.checked) { nowRadio.checked = true; announce('自由跑不支持预约，已切换为立即提交。'); }
     }
     const scheduled = !free && runMode() === 'scheduled';
     $('schedule-fields').hidden = !scheduled;
-    $('schedule-datetime').disabled = !scheduled;
-    $('schedule-datetime').required = scheduled;
     $('run-mode-segment').dataset.active = scheduled ? '1' : '0';
     $('run-title').textContent = free ? '安排一次自由跑' : '安排一次跑步';
     $('route-title').textContent = free ? '自由跑' : '操场路线';
     $('route-desc').textContent = free ? '单发入库 · 不计学期成绩' : selectedRouteText();
     $('route-mode-segment').dataset.active = free ? '1' : '0';
+    $('run-submit-label').textContent = scheduled ? '确认并创建批次' : '提交跑步';
     $('run-submit-help').textContent = free
       ? '自由跑不受开跑窗口限制，但平台不计入学期有效成绩。'
       : (scheduled
-        ? '预约需先授权：确认后会取得一次性令牌，到点由本机服务器自动提交。'
+        ? (scheduleReady()
+          ? '确认后会取得一次性令牌并一次性创建批次；到点由本机服务器自动提交。'
+          : '先预览计划并确认结果，再创建批次；修改日期、时间或跑量后需重新预览。')
         : '真实提交前会弹出确认框并索取一次性令牌。');
-    // 模式变了，提交按钮的可用性跟着变：就地重算，别等下一次输入事件
-    const c = compliance();
-    const note = $('compliance-note');
-    if (note) note.dataset.tone = c.ok ? 'success' : (c.unknown ? '' : 'error');
-    if ($('compliance-text')) $('compliance-text').textContent = c.text;
-    // 窗口外不再禁用按钮：提交会自动落窗，见 server.js 的 nextWindowStart
-    $('run-submit').disabled = busy || (!c.ok && !c.unknown);
+    updateScheduleModeUI();
+    updateCompliance();
+  }
+
+  // ---------- U03 授权横幅 / 重新授权 ----------
+  function observeAuthSignal(body) {
+    if (body && body.needsAuth === true) {
+      authSignal = true;
+      updateAuthBanner();
+    }
+  }
+  function flaggedAuth(item) {
+    return Boolean(item && (item.needsAuth === true || item.needsAuth === 'true' || item.lastErrorKind === 'auth' || item.lastErrorKind === 'unauthorized'));
+  }
+  function authDetails() {
+    const parts = [];
+    const a = (appState && appState.authState) || null;
+    if (a && typeof a === 'object') {
+      const raw = a.message || a.error || a.lastError || a.reason || (typeof a.detail === 'string' ? a.detail : '');
+      if (raw) parts.push(truncate(raw, 180));
+      const at = a.at;
+      if (finiteNum(at) !== null && finiteNum(at) > 1e11) parts.push('失效时间 ' + fmtShort(finiteNum(at)) + '（北京时间）');
+      else if (typeof at === 'string' && Number.isFinite(Date.parse(at))) parts.push('失效时间 ' + fmtShort(Date.parse(at)) + '（北京时间）');
+    }
+    if (!parts.length) {
+      const sched = (appState && appState.schedules) || [];
+      const hit = sched.find(flaggedAuth) || (appState && flaggedAuth(appState.session) ? appState.session : null);
+      if (hit) {
+        const err = hit.lastError || hit.reason || hit.error;
+        if (err) parts.push(truncate(err, 180));
+        else parts.push('有预约任务在等待重新授权。');
+      }
+    }
+    if (!parts.length && appState && typeof appState.lastError === 'string') parts.push(truncate(appState.lastError, 180));
+    return parts;
+  }
+  function updateAuthBanner() {
+    const banner = $('auth-banner');
+    if (!banner) return;
+    const sched = (appState && appState.schedules) || [];
+    const stateFlag = Boolean(appState && appState.authState && (appState.authState.needsAuth === true || appState.authState.needsReauth === true));
+    const taskFlag = sched.some(flaggedAuth) || flaggedAuth(appState && appState.session);
+    const needs = Boolean((appState && appState.user) && (authSignal || stateFlag || taskFlag || (appState && appState.needsAuth === true)));
+    banner.hidden = !needs;
+    if (!needs) return;
+    const detail = $('auth-banner-detail');
+    const parts = authDetails();
+    if (detail) {
+      detail.hidden = parts.length === 0;
+      detail.textContent = parts.length ? '平台返回：' + parts.join(' · ') : '';
+    }
+  }
+  function openReauth() {
+    if (!reauthDialog || reauthDialog.open) return;
+    rememberFocus($('auth-rebind'));
+    $('reauth-message').hidden = true;
+    $('reauth-code').removeAttribute('aria-invalid');
+    reauthDialog.showModal();
+    $('reauth-code').focus();
+  }
+  $('auth-rebind').addEventListener('click', openReauth);
+  $('reauth-cancel').addEventListener('click', () => { if (reauthDialog.open) reauthDialog.close(); });
+  $('reauth-code').addEventListener('input', () => $('reauth-code').removeAttribute('aria-invalid'));
+  $('reauth-paste').addEventListener('click', async () => {
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('浏览器不允许读取剪贴板');
+      const txt = await navigator.clipboard.readText();
+      if (!txt || !txt.trim()) { announce('剪贴板为空。', 'reauth-message', true); return; }
+      $('reauth-code').value = txt.trim();
+      $('reauth-code').removeAttribute('aria-invalid');
+      $('reauth-code').focus();
+      announce('已从剪贴板填入新的绑定码，请点击「重新授权」。', 'reauth-message');
+    } catch (e) {
+      announce('无法自动读取剪贴板，请手动粘贴到输入框（' + e.message + '）。', 'reauth-message', true);
+    }
+  });
+  $('reauth-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (reauthBusy) return;
+    const code = $('reauth-code').value.trim();
+    if (!code) {
+      $('reauth-code').setAttribute('aria-invalid', 'true');
+      announce('请先粘贴新的绑定码。', 'reauth-message', true);
+      $('reauth-code').focus();
+      return;
+    }
+    reauthBusy = true;
+    $('reauth-submit').disabled = true;
+    $('reauth-cancel').disabled = true;
+    $('reauth-paste').disabled = true;
+    announce('正在向平台验证新的绑定码…', 'reauth-message');
+    const r = await apiPost('/bind', { code });
+    reauthBusy = false;
+    $('reauth-submit').disabled = false;
+    $('reauth-cancel').disabled = false;
+    $('reauth-paste').disabled = false;
+    if (r.body && r.body.ok === true) {
+      authSignal = false;
+      $('reauth-code').value = '';
+      if (reauthDialog.open) reauthDialog.close();
+      await refreshAll(true);
+      ensureRoutes().catch(() => {});
+      const who = r.body.user && r.body.user.name ? '：' + r.body.user.name : '';
+      announce('已重新授权' + who + '，预约任务已恢复，继续自动安排。', 'run-message');
+      const target = $('queue-title');
+      if (target) { target.tabIndex = -1; target.focus(); }
+      updateCompliance();
+    } else {
+      const msg = '重新授权失败：' + ((r.body && (r.body.error || r.body.message)) || ('HTTP ' + r.status))
+        + (r.body && r.body.detail ? ' — ' + truncate(r.body.detail, 160) : '');
+      $('reauth-code').setAttribute('aria-invalid', 'true');
+      announce(msg, 'reauth-message', true);
+      $('reauth-code').focus();
+    }
+  });
+
+  // ---------- U04 多日预约计划器 ----------
+  const SCHEDULE_PLACEHOLDER = '设置好日期与时间后，先预览计划。';
+  const CALENDAR_DAYS = 30;
+  function scheduleModeValue() {
+    const el = document.querySelector('input[name="schedule-mode"]:checked');
+    return el && el.value === 'dates' ? 'dates' : 'days';
+  }
+  function scheduleTimeModeValue() {
+    const el = document.querySelector('input[name="schedule-time-mode"]:checked');
+    return el && ['preset', 'custom', 'random'].includes(el.value) ? el.value : 'random';
+  }
+  function timeModeLabel(tm) {
+    return tm === 'preset' ? '预设时间' : (tm === 'custom' ? '自定义时间' : '随机时间');
+  }
+  function clampDaysValue(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 7;
+    return Math.min(30, Math.max(1, Math.round(n)));
+  }
+  function ruleWindowRange() {
+    const w = serverWindow || (rules && rules.window);
+    if (w && typeof w === 'object') {
+      const a = finiteNum(w.startMin), b = finiteNum(w.endMin);
+      if (a !== null && b !== null && b > a) return { startMin: a, endMin: b };
+      if (typeof w.start === 'string' && typeof w.end === 'string') {
+        const ma = /^(\d{1,2}):(\d{2})$/.exec(w.start), mb = /^(\d{1,2}):(\d{2})$/.exec(w.end);
+        if (ma && mb) {
+          const sa = +ma[1] * 60 + +ma[2], sb = +mb[1] * 60 + +mb[2];
+          if (sb > sa) return { startMin: sa, endMin: sb };
+        }
+      }
+    }
+    return windowRange(rules && rules.runUnavailableReason) || null;
+  }
+  function syncPresetOptions(s) {
+    const sel = $('schedule-preset-time');
+    if (!sel) return;
+    const prev = sel.value;
+    const w = ruleWindowRange();
+    const cand = new Map();
+    const addMin = (minutes, label) => {
+      if (!Number.isFinite(minutes)) return;
+      const m = Math.min(23 * 60 + 59, Math.max(0, Math.round(minutes)));
+      if (!cand.has(m)) cand.set(m, label || '');
+    };
+    if (w && w.endMin > w.startMin) {
+      const len = w.endMin - w.startMin;
+      addMin(w.startMin, '窗口起点');
+      if (len >= 10) addMin(w.startMin + Math.min(10, Math.floor(len / 2)), '窗口前段');
+      if (len >= 20) addMin(Math.round((w.startMin + w.endMin) / 2), '窗口中点');
+      if (len >= 20) addMin(Math.max(w.startMin + 1, w.endMin - Math.min(10, Math.floor(len / 2))), '窗口后段');
+    } else {
+      [7 * 60 + 30, 12 * 60, 18 * 60 + 30, 21 * 60].forEach((m) => addMin(m, ''));
+    }
+    const entries = [...cand.entries()].sort((a, b) => a[0] - b[0]).map(([m, label]) => {
+      const t = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+      return { t, label };
+    });
+    sel.replaceChildren(...entries.map(({ t, label }) => {
+      const o = document.createElement('option');
+      o.value = t;
+      o.textContent = label ? `${t}（${label}）` : t;
+      return o;
+    }));
+    if (prev && entries.some((e) => e.t === prev)) sel.value = prev;
+  }
+  function syncPlannerDefaults(s) {
+    const custom = $('schedule-custom-time');
+    if (custom && !customTimeTouched) {
+      const w = ruleWindowRange();
+      let def = '07:30';
+      if (w) {
+        const m = Math.min(w.endMin, w.startMin + Math.min(5, Math.max(0, w.endMin - w.startMin)));
+        def = `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+      }
+      custom.value = def;
+    }
+  }
+  function ensureCalendar(force) {
+    const grid = $('schedule-calendar-grid');
+    if (!grid) return;
+    const todayMs = beijingMidnight(Date.now());
+    const key = beijingDateKey(todayMs);
+    if (!force && calendarDayKey === key) return;
+    calendarDayKey = key;
+    const allowed = new Set();
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < CALENDAR_DAYS; i++) {
+      const ms = todayMs + i * 86400e3;
+      const date = beijingDateKey(ms);
+      allowed.add(date);
+      const d = new Date(ms + 8 * 3600e3);
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cal-day';
+      b.dataset.date = date;
+      b.setAttribute('aria-pressed', selectedDates.has(date) ? 'true' : 'false');
+      b.setAttribute('aria-label', `${d.getUTCFullYear()} 年 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日，星期${beijingWeekday(ms)}`);
+      b.title = selectedDates.has(date) ? '已选择，点击取消' : '点击选择这一天';
+      const mon = document.createElement('span');
+      mon.className = 'cal-day-month';
+      mon.setAttribute('aria-hidden', 'true');
+      mon.textContent = `${d.getUTCMonth() + 1}月`;
+      const num = document.createElement('span');
+      num.className = 'cal-day-num';
+      num.setAttribute('aria-hidden', 'true');
+      num.textContent = String(d.getUTCDate());
+      b.append(mon, num);
+      frag.appendChild(b);
+    }
+    const before = selectedDates.size;
+    selectedDates = new Set([...selectedDates].filter((d) => allowed.has(d)));
+    grid.replaceChildren(frag);
+    updateCalendarSummary();
+    if (selectedDates.size !== before) invalidateSchedulePreview('部分已选日期已过期，请重新选择并预览。');
+  }
+  function updateCalendarSummary() {
+    const sum = $('schedule-calendar-summary');
+    const n = selectedDates.size;
+    if (sum) {
+      if (!n) sum.textContent = '已选 0 天';
+      else {
+        const sorted = [...selectedDates].sort();
+        sum.textContent = n > 5 ? `已选 ${n} 天（${sorted.slice(0, 5).map((d) => d.slice(5)).join('、')} 等）` : `已选 ${n} 天：${sorted.map((d) => d.slice(5)).join('、')}`;
+      }
+    }
+    const clear = $('schedule-calendar-clear');
+    if (clear) clear.disabled = n === 0;
+  }
+  function updateScheduleModeUI() {
+    const dates = scheduleModeValue() === 'dates';
+    $('schedule-days-panel').hidden = dates;
+    $('schedule-calendar-panel').hidden = !dates;
+    $('schedule-mode-segment').dataset.active = dates ? '1' : '0';
+    if (dates) ensureCalendar(false);
+    const tm = scheduleTimeModeValue();
+    $('schedule-time-random').hidden = tm !== 'random';
+    $('schedule-time-preset-wrap').hidden = tm !== 'preset';
+    $('schedule-time-custom-wrap').hidden = tm !== 'custom';
+    updateCalendarSummary();
+  }
+  function planInputProblem() {
+    if (scheduleModeValue() === 'dates') {
+      if (!selectedDates.size) return '请先在日历中至少选择一天。';
+    } else {
+      const rawDays = Number($('schedule-days').value);
+      if (!Number.isInteger(rawDays) || rawDays < 1 || rawDays > 30) return '请输入 1–30 的整数天数。';
+    }
+    const tm = scheduleTimeModeValue();
+    if (tm === 'preset') {
+      if (!$('schedule-preset-time').value) return '请选择一个预设时间。';
+    } else if (tm === 'custom') {
+      const v = $('schedule-custom-time').value;
+      const m = /^(\d{2}):(\d{2})/.exec(v || '');
+      if (!m || +m[1] > 23 || +m[2] > 59) return '请填写有效的自定义时间（HH:MM）。';
+    }
+    const dk = Number($('distance-km').value), ds = Number($('duration-sec').value);
+    if (!Number.isFinite(dk) || dk <= 0) return '请先填写有效的距离。';
+    if (!Number.isFinite(ds) || ds <= 0) return '请先填写有效的时长。';
+    return '';
+  }
+  function buildScheduleRequest() {
+    const body = {
+      mode: scheduleModeValue(),
+      distanceKm: Number($('distance-km').value),
+      durationSec: Number($('duration-sec').value),
+      runType: 'CAMPUS',
+    };
+    if (selectedRouteId != null) body.routeId = selectedRouteId;
+    if (body.mode === 'dates') body.dates = [...selectedDates].sort();
+    else body.days = clampDaysValue($('schedule-days').value);
+    const tm = scheduleTimeModeValue();
+    body.timeMode = tm;
+    if (tm === 'preset') {
+      const t = $('schedule-preset-time').value;
+      body.presetTime = t;
+      body.time = t;
+    } else if (tm === 'custom') {
+      body.time = String($('schedule-custom-time').value || '').slice(0, 5);
+    }
+    return body;
+  }
+  function scheduleReady() {
+    if (isFree() || runMode() !== 'scheduled') return false;
+    if (!schedulePreviewData || !Array.isArray(schedulePreviewData.entries) || !schedulePreviewData.entries.length) return false;
+    if (planInputProblem()) return false;
+    if (scheduleToken && scheduleToken.expiresAt <= Date.now()) return false;
+    try { return JSON.stringify(buildScheduleRequest()) === schedulePreviewKey; } catch (e) { return false; }
+  }
+  function setPlanState(text, tone) {
+    const el = $('schedule-plan-state');
+    if (!el) return;
+    el.textContent = text;
+    el.dataset.tone = tone || '';
+  }
+  function invalidateSchedulePreview(reason) {
+    const had = Boolean(schedulePreviewData || scheduleToken);
+    scheduleEpoch++;
+    schedulePreviewData = null;
+    schedulePreviewKey = null;
+    scheduleToken = null;
+    renderSchedulePreview();
+    if (had) setPlanState(reason || '计划已变更，请重新预览后再确认。', 'warn');
+    else {
+      const p = planInputProblem();
+      const stateEl = $('schedule-plan-state');
+      const keepStale = Boolean(stateEl && stateEl.dataset.tone === 'warn' && /预览/.test(stateEl.textContent || ''));
+      if (p) setPlanState(p, 'warn');
+      else if (!keepStale) setPlanState(SCHEDULE_PLACEHOLDER, '');
+    }
+    updateCompliance();
+  }
+  function formatWindowPoint(v) {
+    if (v === null || v === undefined || v === '') return '';
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      if (v > 1e11) return beijingHm(v);
+      if (v >= 0 && v < 1440) return `${pad(Math.floor(v / 60))}:${pad(Math.round(v % 60))}`;
+      return String(v);
+    }
+    const s = String(v).trim();
+    if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(s)) return s.slice(0, 5).padStart(5, '0');
+    const n = Number(s);
+    if (s !== '' && Number.isFinite(n)) return formatWindowPoint(n);
+    return s;
+  }
+  function normalizeSkipped(data) {
+    const out = [];
+    const seen = new Set();
+    const push = (date, reason) => {
+      const d = String(date || '').trim();
+      if (!d || seen.has(d)) return;
+      seen.add(d);
+      out.push({ date: d, reason: typeof reason === 'string' ? reason.trim() : '' });
+    };
+    if (Array.isArray(data.skipped)) {
+      for (const s of data.skipped) {
+        if (typeof s === 'string') push(s, '');
+        else if (s && typeof s === 'object') push(s.date || s.day, s.reason || s.message || '');
+      }
+    }
+    if (Array.isArray(data.skippedDays)) {
+      for (const s of data.skippedDays) {
+        if (typeof s === 'string') push(s, '');
+        else if (s && typeof s === 'object') push(s.date || s.day, s.reason || s.message || '');
+      }
+    }
+    return out;
+  }
+  function renderPlanRow(e) {
+    const li = document.createElement('li');
+    li.className = 'plan-row';
+    const planned = finiteNum(e.plannedAt);
+    const date = (typeof e.date === 'string' && parseBeijingDate(e.date) !== null) ? e.date : (planned !== null ? beijingDateKey(planned) : '');
+    const dayMs = date ? parseBeijingDate(date) : (planned !== null ? planned : null);
+    const time = (typeof e.time === 'string' && e.time) ? e.time.slice(0, 5) : (planned !== null ? beijingHm(planned) : '');
+    const conflict = Boolean(e.conflict);
+    li.dataset.entryDate = date;
+    li.dataset.conflict = conflict ? '1' : '0';
+    const when = document.createElement('span');
+    when.className = 'plan-row-when';
+    when.textContent = date ? `${date} 周${dayMs !== null ? beijingWeekday(dayMs) : '—'}` : '日期待定';
+    const tm = document.createElement('span');
+    tm.className = 'plan-row-time';
+    tm.textContent = time || '时间待定';
+    const win = document.createElement('span');
+    win.className = 'plan-row-window';
+    const ws = formatWindowPoint(e.winStart), we = formatWindowPoint(e.winEnd);
+    win.textContent = (ws || we) ? `窗口 ${ws || '—'}–${we || '—'}` : '窗口待确认';
+    const badge = document.createElement('span');
+    badge.className = 'status';
+    setStatus(badge, conflict ? '冲突' : '可预约', conflict ? 'waiting' : 'scheduled');
+    li.append(when, tm, win, badge);
+    if (conflict) {
+      const why = document.createElement('span');
+      why.className = 'plan-row-conflict';
+      const reason = e.conflictReason || (typeof e.conflict === 'string' ? e.conflict : '') || '与已有安排或规则冲突';
+      why.textContent = '冲突：' + truncate(reason, 180);
+      li.appendChild(why);
+    }
+    return li;
+  }
+  function schedulePolicyText(data) {
+    const lines = [];
+    if (typeof data.note === 'string' && data.note.trim()) lines.push(data.note.trim());
+    if (typeof data.message === 'string' && data.message.trim() && data.message !== data.note) lines.push(data.message.trim());
+    const w = data.window;
+    if (w && typeof w === 'object') {
+      const a = formatWindowPoint(w.start), b = formatWindowPoint(w.end);
+      if (a || b) lines.push(`每日开跑窗口 ${a || '?'}–${b || '?'}${w.source ? '（' + truncate(w.source, 60) + '）' : ''}`);
+    }
+    const pol = data.policy;
+    if (typeof pol === 'string' && pol.trim()) lines.push(pol.trim());
+    else if (pol && typeof pol === 'object') {
+      const bits = [];
+      for (const k of Object.keys(pol)) {
+        if (k === 'sources' || k === 'source') continue;
+        const v = pol[k];
+        if (v == null || typeof v === 'object') continue;
+        if (k === 'retryMinutes') bits.push(`窗口外每 ${v} 分钟重试`);
+        else if (k === 'maxAttempts' || k === 'retryMax') bits.push(`最多尝试 ${v} 次`);
+        else if (k === 'name' || k === 'label') bits.push(`策略：${truncate(String(v), 60)}`);
+        else bits.push(`${k}=${truncate(String(v), 40)}`);
+      }
+      if (pol.sources != null || pol.source != null) {
+        const st = safetySourceText({ sources: pol.sources != null ? pol.sources : pol.source, explicit: true });
+        bits.push(st.replace('安全区间来源：', '策略来源：'));
+      }
+      if (bits.length) lines.push('服务端策略：' + bits.join('；'));
+    }
+    return lines.join(' · ');
+  }
+  function renderSchedulePreview() {
+    const wrap = $('schedule-preview'), rows = $('schedule-preview-rows');
+    const skippedWrap = $('schedule-skipped-wrap'), skippedList = $('schedule-skipped');
+    const policy = $('schedule-policy-note'), summary = $('schedule-preview-summary'), tokenEl = $('schedule-token-help');
+    if (!wrap || !rows) return;
+    const data = schedulePreviewData;
+    if (!data) {
+      wrap.hidden = true;
+      rows.replaceChildren();
+      if (skippedWrap) skippedWrap.hidden = true;
+      if (skippedList) skippedList.replaceChildren();
+      if (policy) { policy.hidden = true; policy.textContent = ''; }
+      if (tokenEl) { tokenEl.hidden = true; tokenEl.textContent = ''; }
+      return;
+    }
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const nodes = entries.map(renderPlanRow);
+    if (!nodes.length) {
+      const li = document.createElement('li');
+      li.className = 'plan-row plan-row-empty';
+      li.textContent = '没有可预约的日期。';
+      nodes.push(li);
+    }
+    rows.replaceChildren(...nodes);
+    if (summary) {
+      const p = data.params && typeof data.params === 'object' ? data.params : {};
+      const dk = finiteNum(p.distanceKm), ds = finiteNum(p.durationSec);
+      const bits = [`${entries.length} 天可预约`];
+      if (dk !== null) bits.push(`${dk} km`);
+      if (ds !== null) bits.push(`${ds} 秒`);
+      if (p.timeMode) bits.push(timeModeLabel(p.timeMode));
+      summary.textContent = bits.join(' · ');
+    }
+    const skipped = Array.isArray(data.skippedDays) ? data.skippedDays : [];
+    if (skippedWrap && skippedList) {
+      skippedList.replaceChildren(...skipped.map((s) => {
+        const li = document.createElement('li');
+        li.textContent = `${s.date}${s.reason ? '：' + truncate(s.reason, 180) : '（原因未说明）'}`;
+        return li;
+      }));
+      skippedWrap.hidden = skipped.length === 0;
+    }
+    if (policy) {
+      const ptext = schedulePolicyText(data);
+      policy.hidden = !ptext;
+      policy.textContent = ptext;
+    }
+    wrap.hidden = false;
+    updateTokenHelp();
+  }
+  function updateTokenHelp() {
+    const el = $('schedule-token-help');
+    if (!el) return;
+    if (!scheduleToken) { el.hidden = true; el.textContent = ''; return; }
+    const left = scheduleToken.expiresAt - Date.now();
+    if (left <= 0) { expireScheduleToken(); return; }
+    el.hidden = false;
+    el.textContent = `确认令牌有效：剩余 ${fmtCountdown(left)}（一次性，过期需重新预览）。`;
+  }
+  function expireScheduleToken() {
+    if (!scheduleToken) return;
+    scheduleToken = null;
+    scheduleEpoch++;
+    schedulePreviewData = null;
+    schedulePreviewKey = null;
+    renderSchedulePreview();
+    setPlanState('确认令牌已过期，请重新预览并确认。', 'warn');
+    updateCompliance();
+  }
+  function isTokenFailure(r) {
+    if (!r || !r.body || r.body.needsAuth === true) return false;
+    const msg = String(r.body.error || r.body.message || '');
+    if (/令牌|token|过期|失效|已使用|已被使用|参数与确认|重放|expired/i.test(msg)) return true;
+    return r.status === 410;
+  }
+  function apiErr(body, status) {
+    const b = body || {};
+    let msg = b.error || b.message || ('HTTP ' + status);
+    if (Array.isArray(b.problems) && b.problems.length) msg += '：' + b.problems.join('；');
+    if (b.needsAuth === true) msg += '（授权已失效，请点上方「重新授权 / 绑定」）';
+    return msg;
+  }
+  async function schedulePreview() {
+    if (busy || isFree() || runMode() !== 'scheduled') return;
+    clampSafetyInputs({ commit: true });
+    const problem = planInputProblem();
+    if (problem) {
+      setPlanState(problem, 'warn');
+      announce(problem, 'run-message', true);
+      updateCompliance();
+      return;
+    }
+    const body = buildScheduleRequest();
+    const key = JSON.stringify(body);
+    const epoch = ++scheduleEpoch;
+    scheduleToken = null;
+    busy = true;
+    setPlanState('正在向服务器预览计划…', '');
+    updateCompliance();
+    const r = await apiPost('/schedule/preview', body);
+    busy = false;
+    if (epoch !== scheduleEpoch || runMode() !== 'scheduled' || isFree()) {
+      updateCompliance();
+      return;
+    }
+    if (!(r.body && r.body.ok === true)) {
+      schedulePreviewData = null;
+      schedulePreviewKey = null;
+      scheduleToken = null;
+      renderSchedulePreview();
+      const msg = '预览失败：' + apiErr(r.body, r.status);
+      setPlanState(msg, 'error');
+      announce(msg, 'run-message', true);
+      updateCompliance();
+      return;
+    }
+    const entries = Array.isArray(r.body.entries) ? r.body.entries : [];
+    schedulePreviewData = Object.assign({}, r.body, { entries, skippedDays: normalizeSkipped(r.body) });
+    schedulePreviewKey = key;
+    scheduleToken = null;
+    renderSchedulePreview();
+    const conflicts = entries.filter((e) => e && e.conflict).length;
+    const skipped = schedulePreviewData.skippedDays.length;
+    if (!entries.length) {
+      setPlanState(`预览没有生成可预约的日期${skipped ? '，已在下方列出跳过原因' : ''}。请调整日期或时间后重新预览。`, 'warn');
+    } else {
+      setPlanState(`预览已生成：${entries.length} 天可预约${conflicts ? `，其中 ${conflicts} 天有冲突` : ''}${skipped ? `，${skipped} 天被跳过` : ''}。确认无误后再创建批次；修改设置后需重新预览。`, 'ok');
+    }
+    updateCompliance();
+  }
+  function openScheduleConfirm() {
+    if (busy || !scheduleReady()) return;
+    const data = schedulePreviewData;
+    const entries = data.entries || [];
+    const conflicts = entries.filter((e) => e && e.conflict).length;
+    const body = buildScheduleRequest();
+    const period = body.mode === 'dates'
+      ? `已选 ${body.dates.length} 个日期`
+      : `明天起连续 ${body.days} 天`;
+    const tm = body.timeMode === 'random' ? '每天随机时间' : (body.timeMode === 'custom' ? `每天 ${body.time}` : `每天 ${body.presetTime}`);
+    openInfo({
+      returnTo: $('run-submit'),
+      title: `确认创建 ${entries.length} 个预约任务？`,
+      description: `操场路线 · ${body.distanceKm} km · ${body.durationSec} 秒 · 配速 ${paceStr(body.durationSec / body.distanceKm)}/km · ${period} · ${tm}`,
+      caption: (conflicts ? `预览中有 ${conflicts} 天标记为冲突，服务端确认时会给出最终结果；` : '')
+        + '确认后会一次性取得确认令牌并创建该批次。令牌一次性、短时有效，绑定这组日期与跑量；到点由本机服务器自动提交，窗口外会保留待重试并显示原因。',
+      confirmLabel: '确认创建批次',
+      onConfirm: async () => { await createScheduleBatch(body); },
+    });
+  }
+  async function createScheduleBatch(payload) {
+    if (busy) return;
+    const preview = schedulePreviewData;
+    if (!preview || !scheduleReady()) {
+      announce('计划已变更，请先重新预览并确认。', 'run-message', true);
+      updateCompliance();
+      return;
+    }
+    const epoch = scheduleEpoch;
+    busy = true;
+    scheduleToken = null;
+    setPlanState('正在确认计划并申请确认令牌…', '');
+    updateCompliance();
+    announce('正在确认计划…', 'run-message');
+    const cf = await apiPost('/schedule/confirm', payload);
+    if (epoch !== scheduleEpoch) { busy = false; updateCompliance(); return; }
+    if (!(cf.body && cf.body.ok === true)) {
+      busy = false;
+      const emsg = apiErr(cf.body, cf.status);
+      if (isTokenFailure(cf)) {
+        invalidateSchedulePreview();
+        const m = '确认令牌失效：' + emsg + ' 请重新预览后再确认。';
+        setPlanState(m, 'error');
+        announce(m, 'run-message', true);
+      } else {
+        scheduleToken = null;
+        updateTokenHelp();
+        const m = '确认计划失败：' + emsg;
+        setPlanState(m, 'error');
+        announce(m, 'run-message', true);
+      }
+      updateCompliance();
+      return;
+    }
+    const issued = cf.body.confirmToken;
+    const ttl = finiteNum(cf.body.expiresInSec);
+    scheduleToken = { value: issued || null, expiresAt: Date.now() + (ttl !== null && ttl > 0 ? ttl : 300) * 1000 };
+    updateTokenHelp();
+    const cfEntries = Array.isArray(cf.body.entries) ? cf.body.entries : null;
+    if (cfEntries && cfEntries.length === 0) {
+      busy = false;
+      scheduleToken = null;
+      const m = '服务端确认后没有可创建的日期，请调整计划后重新预览。';
+      setPlanState(m, 'error');
+      announce(m, 'run-message', true);
+      renderSchedulePreview();
+      updateCompliance();
+      return;
+    }
+    const batchEntries = cfEntries && cfEntries.length ? cfEntries : (preview.entries || []);
+    const cfParams = cf.body.params && typeof cf.body.params === 'object' ? cf.body.params : {};
+    const dk = finiteNum(cfParams.distanceKm) !== null ? finiteNum(cfParams.distanceKm) : payload.distanceKm;
+    const ds = finiteNum(cfParams.durationSec) !== null ? finiteNum(cfParams.durationSec) : payload.durationSec;
+    const batch = { entries: batchEntries, distanceKm: dk, durationSec: ds };
+    // 只用确认请求带到服务端的 routeId，避免在途期间改了路线导致与令牌不一致
+    const routeId = cfParams.routeId != null ? cfParams.routeId : payload.routeId;
+    if (routeId != null) batch.routeId = routeId;
+    if (issued) batch.confirmToken = issued;
+    setPlanState('令牌已取得，正在创建批次…', '');
+    const br = await apiPost('/schedule/batch', batch);
+    busy = false;
+    scheduleToken = null;
+    if (br.body && br.body.ok === true) {
+      const jobs = Array.isArray(br.body.jobs) ? br.body.jobs : [];
+      const count = finiteNum(br.body.count) !== null ? finiteNum(br.body.count) : jobs.length;
+      const msg = `已创建 ${count} 个预约任务，可在下方列表查看状态与重试倒计时。`;
+      scheduleEpoch++;
+      schedulePreviewData = null;
+      schedulePreviewKey = null;
+      renderSchedulePreview();
+      setPlanState(msg + ' 如需再创建一批，请重新预览。', 'ok');
+      announce(msg, 'run-message');
+      await refreshAll(true);
+      updateCompliance();
+      return;
+    }
+    // 用户已在途改过设置：旧快照的失败不再覆盖新设置的提示；成功已在上面处理。
+    if (epoch !== scheduleEpoch) { updateCompliance(); return; }
+    const brBody = br.body || {};
+    const emsg = apiErr(brBody, br.status);
+    if (isTokenFailure(br)) {
+      invalidateSchedulePreview();
+      const m = '确认令牌失效：' + emsg + ' 已重置预览，请重新预览后再确认。';
+      setPlanState(m, 'error');
+      announce(m, 'run-message', true);
+    } else if (br.status === 409) {
+      invalidateSchedulePreview();
+      const m = '批次冲突：' + emsg + ' 请重新预览后再确认。';
+      setPlanState(m, 'error');
+      announce(m, 'run-message', true);
+    } else {
+      updateTokenHelp();
+      const m = '创建批次失败：' + emsg;
+      setPlanState(m, 'error');
+      announce(m, 'run-message', true);
+    }
+    updateCompliance();
   }
 
   // ---------- 数据加载 ----------
   async function refreshAll(silent) {
     const st = await apiGet('/state');
-    if (st.status === 200 && st.body) appState = st.body;
+    if (st.status === 200 && st.body) {
+      appState = st.body;
+      // 服务端已确认授权恢复（/state.authState.needsAuth=false）时，清掉本地瞬时信号。
+      const as = appState.authState;
+      if (as && typeof as === 'object' && as.needsAuth !== true && as.needsReauth !== true) authSignal = false;
+    }
     // 演示模式与是否已绑定无关：横幅要在绑定页就可见
     if (appState && typeof appState.demo === 'boolean') setBackendBadge(appState.demo);
     if (appState && appState.user) {
       const rr = await apiGet('/rules');
       if (rr.status === 200 && rr.body && rr.body.ok) {
-        rules = rr.body.rules; rulesError = null;
+        rules = rr.body.rules || {};
+        // 新契约把 timeRange/distRange/policy（或 safety）放在 /rules 响应顶层；
+        // 计划里也可能放在 rules 内。两种都收，getSafety 才能用上服务端安全区间。
+        if (rr.body.timeRange && rules.timeRange == null) rules.timeRange = rr.body.timeRange;
+        if (rr.body.distRange && rules.distRange == null) rules.distRange = rr.body.distRange;
+        if (rr.body.policy && rules.policy == null) rules.policy = rr.body.policy;
+        if (rr.body.safety && rules.safety == null) rules.safety = rr.body.safety;
+        rulesError = null;
         serverDefaults = rr.body.defaults || null;
         serverWindow = rr.body.window || null;
         if (typeof rr.body.demo === 'boolean') setBackendBadge(rr.body.demo);
         applyDefaults();
         updateHints();
+        applySafetyBounds();
+        clampSafetyInputs({ skipFocused: true });
       }
       else { rules = null; rulesError = (rr.body && rr.body.error) || 'HTTP ' + rr.status; }
       const rec = await apiGet('/records');
@@ -800,6 +1931,7 @@ textarea::placeholder{color:var(--muted)}
       announce('附近没有可用路线（打卡点不足 4 个的已剔除）。', 'run-message', true);
     }
     renderRouteSelect();
+    invalidateSchedulePreview('路线已更新，请重新预览预约计划。');
     updateMode();
   }
   // 绑定后自动取路线：用户唯一动作是浏览器定位授权。被拒/不支持时用服务端下发的
@@ -864,6 +1996,7 @@ textarea::placeholder{color:var(--muted)}
       announce('选择失败：' + ((r.body && r.body.error) || 'HTTP ' + r.status), 'run-message', true);
     }
     renderRouteSelect();
+    invalidateSchedulePreview('路线已变更，请重新预览预约计划。');
   });
   // 首次进仪表盘时回填已缓存路线（无坐标也不触平台）
   (async () => {
@@ -922,6 +2055,7 @@ textarea::placeholder{color:var(--muted)}
     busy = false;
     $('bind-submit').disabled = false;
     if (r.body && r.body.ok) {
+      authSignal = false;
       announce(`已连接：${r.body.user && r.body.user.name || ''} ${r.body.studentId || ''}`, 'bind-message');
       $('bind-code').value = '';
       await refreshAll(true);
@@ -935,77 +2069,124 @@ textarea::placeholder{color:var(--muted)}
     }
   });
 
-  // ---------- 参数变化 ----------
+  // ---------- 参数变化（U09：安全区间 + 滑块 / 秒级微调）----------
   for (const id of ['distance-km', 'duration-sec']) {
-    $(id).addEventListener('input', () => { $('route-distance').textContent = $('distance-km').value || '—'; updateCompliance(); });
+    $(id).addEventListener('input', () => {
+      $('route-distance').textContent = $('distance-km').value || '—';
+      invalidateSchedulePreview();
+    });
+    $(id).addEventListener('change', () => {
+      if (clampSafetyInputs()) $('route-distance').textContent = $('distance-km').value || '—';
+      invalidateSchedulePreview();
+    });
   }
+  $('duration-slider').addEventListener('input', () => {
+    $('duration-sec').value = $('duration-slider').value;
+    $('route-distance').textContent = $('distance-km').value || '—';
+    invalidateSchedulePreview();
+  });
   document.querySelectorAll('input[name="run-mode"]').forEach((input) => input.addEventListener('change', () => {
     updateMode();
-    // 必须同时重算合规与按钮：窗口外切到预约后，提交按钮要立刻恢复可用，
-    // 不能等用户下次改距离/时长才刷新（否则看起来就是「还是点不动」）。
-    updateCompliance();
-    announce(input.value === 'scheduled' ? '已切换为预约提交（时间按北京时间）。' : '已切换为立即提交。', 'run-message');
+    announce(input.value === 'scheduled' ? '已切换为预约提交：先预览多日计划，再确认创建批次（北京时间）。' : '已切换为立即提交。', 'run-message');
   }));
   document.querySelectorAll('input[name="route-mode"]').forEach((input) => input.addEventListener('change', () => {
     updateMode();
-    updateCompliance();
     announce(input.value === 'free'
       ? '已切换为自由跑：计入平台记录，但不计学期成绩。'
       : '已切换为操场路线。', 'run-message');
   }));
-  $('schedule-datetime').addEventListener('input', () => $('schedule-datetime').removeAttribute('aria-invalid'));
 
-  // ---------- 提交（两步确认）----------
+  // ---------- U04：日期 / 时间 / 预览事件 ----------
+  document.querySelectorAll('input[name="schedule-mode"]').forEach((input) => input.addEventListener('change', () => {
+    updateScheduleModeUI();
+    invalidateSchedulePreview();
+  }));
+  function applyScheduleDays(next) {
+    const el = $('schedule-days');
+    const v = clampDaysValue(next);
+    const changed = el.value !== String(v);
+    el.value = String(v);
+    if (changed) invalidateSchedulePreview();
+    else updateCompliance();
+  }
+  $('schedule-days-minus').addEventListener('click', () => applyScheduleDays(Number($('schedule-days').value) - 1));
+  $('schedule-days-plus').addEventListener('click', () => applyScheduleDays(Number($('schedule-days').value) + 1));
+  $('schedule-days').addEventListener('input', () => invalidateSchedulePreview());
+  $('schedule-days').addEventListener('change', () => applyScheduleDays($('schedule-days').value));
+  document.querySelectorAll('[data-plan-days]').forEach((btn) => btn.addEventListener('click', () => applyScheduleDays(btn.dataset.planDays)));
+  $('schedule-calendar-grid').addEventListener('click', (event) => {
+    const btn = event.target.closest('.cal-day');
+    if (!btn || !btn.dataset.date) return;
+    const date = btn.dataset.date;
+    if (selectedDates.has(date)) selectedDates.delete(date); else selectedDates.add(date);
+    btn.setAttribute('aria-pressed', selectedDates.has(date) ? 'true' : 'false');
+    btn.title = selectedDates.has(date) ? '已选择，点击取消' : '点击选择这一天';
+    updateCalendarSummary();
+    invalidateSchedulePreview();
+  });
+  $('schedule-calendar-clear').addEventListener('click', () => {
+    if (!selectedDates.size) return;
+    selectedDates.clear();
+    $('schedule-calendar-grid').querySelectorAll('.cal-day').forEach((b) => {
+      b.setAttribute('aria-pressed', 'false');
+      b.title = '点击选择这一天';
+    });
+    updateCalendarSummary();
+    invalidateSchedulePreview();
+    $('schedule-calendar-grid').querySelector('.cal-day')?.focus();
+  });
+  document.querySelectorAll('input[name="schedule-time-mode"]').forEach((input) => input.addEventListener('change', () => {
+    updateScheduleModeUI();
+    invalidateSchedulePreview();
+  }));
+  $('schedule-preset-time').addEventListener('change', () => invalidateSchedulePreview());
+  $('schedule-custom-time').addEventListener('input', () => { customTimeTouched = true; invalidateSchedulePreview(); });
+  $('schedule-custom-time').addEventListener('change', () => { customTimeTouched = true; invalidateSchedulePreview(); });
+  $('schedule-preview-btn').addEventListener('click', () => { schedulePreview(); });
+
+  // ---------- 提交（立即提交 / 多日预约 两条独立路径，均两步确认 + 防重复）----------
   $('run-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (infoDialog.open || resetDialog.open) return;
+    if (infoDialog.open || resetDialog.open || reauthDialog.open) return;
+    if (!isFree() && runMode() === 'scheduled') {
+      // 预约模式：必须已有与当前设置一致的预览；否则先预览，绝不直接下单。
+      if (scheduleReady()) openScheduleConfirm();
+      else await schedulePreview();
+      return;
+    }
+    clampSafetyInputs({ commit: true });
     const c = compliance();
     if (!c.ok) { announce(c.text, 'run-message', true); return; }
     const dk = Number($('distance-km').value);
     const ds = Number($('duration-sec').value);
     const free = isFree();
-    const mode = free ? 'now' : runMode();
     const runType = free ? 'FREE' : 'CAMPUS';
-    let plannedAt = null, plannedLabel = free ? '自由跑 · 立即提交' : '立即提交';
-    if (mode === 'scheduled') {
-      plannedAt = parseLocalInput($('schedule-datetime').value);
-      if (plannedAt === null) { $('schedule-datetime').setAttribute('aria-invalid', 'true'); announce('请填写有效的预约时间。', 'run-message', true); $('schedule-datetime').focus(); return; }
-      if (plannedAt <= Date.now()) { $('schedule-datetime').setAttribute('aria-invalid', 'true'); announce('预约时间必须晚于当前时间。', 'run-message', true); $('schedule-datetime').focus(); return; }
-      plannedLabel = fmtShort(plannedAt) + '（北京时间）';
-    }
     busy = true;
-    $('run-submit').disabled = true;
-    const cf = await apiPost('/confirm', { distanceKm: dk, durationSec: ds, runType, plannedAt: mode === 'scheduled' ? plannedAt : undefined });
+    updateCompliance();
+    const cf = await apiPost('/confirm', { distanceKm: dk, durationSec: ds, runType });
     busy = false;
     if (!(cf.body && cf.body.ok)) {
-      announce('无法取得确认令牌：' + ((cf.body && cf.body.error) || ('HTTP ' + cf.status)), 'run-message', true);
+      announce('无法取得确认令牌：' + apiErr(cf.body, cf.status), 'run-message', true);
       updateCompliance();
       return;
     }
     const token = cf.body.confirmToken;
-    const isSched = mode === 'scheduled';
     openInfo({
       returnTo: $('run-submit'),
-      title: free ? '确认提交这次自由跑？' : (isSched ? '确认预约这次跑步？' : '确认提交这次跑步？'),
-      description: `${free ? '自由跑' : '操场路线'} · ${dk} km · ${ds} 秒 · 配速 ${paceStr(ds / dk)}/km · ${plannedLabel}`,
+      title: free ? '确认提交这次自由跑？' : '确认提交这次跑步？',
+      description: `${free ? '自由跑' : '操场路线'} · ${dk} km · ${ds} 秒 · 配速 ${paceStr(ds / dk)}/km · ${free ? '自由跑 · 立即提交' : '立即提交'}`,
       caption: free
         ? '自由跑会写入平台记录并生成轨迹，但平台不计入学期有效成绩，也不受开跑窗口限制（窗口时间以平台返回为准）。'
-        : (isSched
-          ? '确认后即完成授权，到点由本机服务器自动提交，不再询问。'
-          : (rules && rules.runAvailableNow !== true
-            ? '现在不在开跑窗口，确认后会自动排到下一个开跑时间（含 1~3 分钟随机抖动），到点自动提交，不必守着页面。'
-            : '确认后将立即向校园平台提交一次真实的跑步记录，无法撤回。')),
-      confirmLabel: free ? '确认提交自由跑' : (isSched ? '确认预约' : '确认提交'),
+        : (rules && rules.runAvailableNow !== true
+          ? '现在不在开跑窗口，确认后会自动排到下一个开跑时间（含 1~3 分钟随机抖动），到点自动提交，不必守着页面。'
+          : '确认后将立即向校园平台提交一次真实的跑步记录，无法撤回。'),
+      confirmLabel: free ? '确认提交自由跑' : '确认提交',
       onConfirm: async () => {
         busy = true;
-        $('run-submit').disabled = true;
-        const path = isSched ? '/schedule' : '/run';
-        const payload = isSched
-          ? { distanceKm: dk, durationSec: ds, plannedAt, runType, confirmToken: token }
-          : { distanceKm: dk, durationSec: ds, runType, confirmToken: token };
-        announce(isSched ? '正在创建预约…' : '正在提交到平台…', 'run-message');
-        const r = await apiPost(path, payload);
+        updateCompliance();
+        announce('正在提交到平台…', 'run-message');
+        const r = await apiPost('/run', { distanceKm: dk, durationSec: ds, runType, confirmToken: token });
         busy = false;
         if (r.body && r.body.ok && r.body.scheduled) {
           // 窗口外后端自动落窗，返回 scheduled 而不是提交结果
@@ -1019,13 +2200,10 @@ textarea::placeholder{color:var(--muted)}
             announce(`会话已建立：${ref}（${r.body.distanceKm} km / ${r.body.durationSec} s）${jitterNote}。`
               + `${r.body.waitSec} 秒后自动提交，期间可以关掉页面，保持本机进程运行即可。`, 'run-message');
           } else {
-            announce(isSched
-              ? `预约已创建：${r.body.job && r.body.job.id}，到点自动执行。`
-              : `提交成功：${ref}（${r.body.distanceKm} km / ${r.body.durationSec} s）${free ? '· 自由跑不计学期成绩' : ''}`, 'run-message');
+            announce(`提交成功：${ref}（${r.body.distanceKm} km / ${r.body.durationSec} s）${free ? '· 自由跑不计学期成绩' : ''}`, 'run-message');
           }
         } else {
-          const detail = r.body && (r.body.problems ? r.body.problems.join('；') : r.body.error);
-          announce((isSched ? '预约失败：' : '提交失败：') + (detail || ('HTTP ' + r.status)), 'run-message', true);
+          announce('提交失败：' + apiErr(r.body, r.status), 'run-message', true);
         }
         await refreshAll(true);
       },
@@ -1223,13 +2401,14 @@ textarea::placeholder{color:var(--muted)}
     const input = $(btn.dataset.step);
     if (!input) return;
     const delta = Number(btn.dataset.delta);
-    const min = Number(input.min) || 0.01;
+    const s = getSafety();
     const cur = Number(input.value);
     let next = (Number.isFinite(cur) ? cur : 0) + delta;
-    if (input.id === 'distance-km') next = +next.toFixed(2);
-    else next = Math.round(next);
-    input.value = String(Math.max(min, next));
-    updateCompliance();
+    if (input.id === 'distance-km') next = +Math.min(s.distance.max, Math.max(s.distance.min, next)).toFixed(2);
+    else next = Math.min(s.duration.max, Math.max(s.duration.min, Math.round(next)));
+    input.value = String(next);
+    $('route-distance').textContent = $('distance-km').value || '—';
+    invalidateSchedulePreview();
   }));
   $('refresh-dashboard').addEventListener('click', () => refreshAll(false));
   $('refresh-records').addEventListener('click', () => refreshAll(false));
@@ -1301,6 +2480,7 @@ textarea::placeholder{color:var(--muted)}
   // ---------- 启动 ----------
   $('dashboard-clock').textContent = fmtClock(Date.now());
   setInterval(() => { $('dashboard-clock').textContent = fmtClock(Date.now()); paintLive(); }, 1000);
+  setInterval(updateCountdowns, 1000);
 
   globalThis.KD_APP = Object.freeze({
     refresh: () => refreshAll(true),
