@@ -11,7 +11,7 @@ A local-only helper for campus running check-ins. Pure Node.js, no dependencies,
 | Item | Requirement |
 |---|---|
 | Node.js | **18+** (uses global `fetch` and `AbortSignal.timeout`) |
-| OS | **Windows**: full feature set, including one-click code extraction (reads WeChat process memory)<br>**macOS**: full feature set; one-click extraction first probes the mini-program's on-disk data, then falls back to an elevated lldb memory scan. When WeChat refuses the attach, migrate or paste instead — see [docs/macOS.md](docs/macOS.md) |
+| OS | **Windows**: full feature set, including one-click code extraction (reads WeChat process memory)<br>**macOS**: full feature set; layered extraction is disk → own pre-signed native helper → lldb → paste/migrate. Optional LaunchAgent and log rotation are included. The helper binary is not built yet in this checkout (source/build/sign scripts only), so auto falls back to lldb until built on macOS — see [docs/macOS.md](docs/macOS.md) and `native/macos/README.md`. |
 | Dependencies | **None** — no `npm install` |
 
 ## Quick Start
@@ -50,7 +50,7 @@ Environment variables override the file: `PORT`, `HOST`, `KD_BASE`, `KD_SIGN_SEC
 npm test
 ```
 
-Runs the bind-code, track, scheduling, and end-to-end self-checks plus a secrets scan. All of them use a temporary state file and never touch a real account.
+Runs bind-code, track, scheduling, auth pause/resume, macOS shell/native contracts, cold-start, and end-to-end self-checks plus a secrets scan. All use temporary state and never touch a real account. Browser QA: `npm run test:qa` (Playwright; installed separately). CI includes a macOS QA job, not yet executed because this round does not push. Real macOS helper/LaunchAgent verification remains pending.
 
 ## Troubleshooting
 

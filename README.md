@@ -27,7 +27,7 @@
 | 项 | 要求 |
 |---|---|
 | Node.js | **18 或更高**（用到全局 `fetch` 与 `AbortSignal.timeout`） |
-| 系统 | **Windows**：全功能，含一键取码（读微信进程内存）<br>**macOS**：全功能，一键取码走「先探小程序落盘数据 → 没命中再提权 lldb 扫内存」；微信拒绝附加时退回迁移/粘贴，见 [docs/macOS.md](docs/macOS.md) |
+| 系统 | **Windows**：全功能，含一键取码（读微信进程内存）<br>**macOS**：全功能；一键取码按「磁盘 → 自研预签 helper → lldb → 粘贴/迁移」分层，另有 LaunchAgent 常驻可选。见 [docs/macOS.md](docs/macOS.md) |
 | 依赖 | **无**。没有 `npm install` 这一步，也没有 `package-lock.json` |
 
 ```bash
@@ -59,9 +59,10 @@ cd auto-run-checkin
 「一键读取微信信息」失败时会直接说原因（微信没登录 / 小程序没开过首页 / 需要管理员权限）。
 需要管理员权限时：右键 `启动.cmd` → 以管理员身份运行，再点一次。
 
-macOS 上的同一套流程双击 `启动.command`，按钮同样可用：先探小程序落盘数据，没命中再弹一次
-管理员密码用 lldb 扫内存。微信 hardened runtime 拒绝附加时会报 `KD_TOKEN_ERROR=PERMISSION`，
-此时改用迁移或粘贴（见 [docs/macOS.md](docs/macOS.md)）。
+macOS 上的同一套流程双击 `启动.command`，按钮同样可用：先探小程序落盘数据；原生 helper
+需要先在 macOS 上构建并回填清单（当前仓库未带预编译二进制，会自动回退 lldb），helper 和 lldb
+都需要时弹一次管理员密码。微信 hardened runtime 拒绝时会报 `KD_TOKEN_ERROR=PERMISSION`，
+此时可重试其它后端或改用迁移/粘贴（见 [docs/macOS.md](docs/macOS.md)）。
 
 不想用网页按钮，也可以双击 `get-bind-code.cmd` / `get-bind-code.command`（或中文名
 `取绑定码并绑定.cmd` / `.command`，各自等价）：它先自动检测平台配置，再取码绑定。
@@ -229,11 +230,15 @@ npm test
 | `tools/verify_guard.js` | 19 项：打卡点复算（ORDERED/ANY）、轨迹硬阈值拦截、申报值浮动后仍合规 |
 | `tools/verify_window.js` | 17 项：窗口解析、落窗排期、卡死恢复 |
 | `tools/verify_e2e.js` | 69 项端到端（自动起假平台 + 被测服务，跑完自关） |
-| `tools/verify_timing.js` | 21 项：零等待被判无效、等满时长被判有效、断点续跑、过期会话撤销、失败分类 |
+| `tools/verify_timing.js` | 22 项：零等待被判无效、等满时长被判有效、断点续跑、过期会话撤销、失败分类 |
 | `tools/verify_auto_config.js` | 10 项：V1MMWX 解包往返、baseUrl/signSecret 提取规则（含歧义不猜） |
 | `tools/verify_mac_paths.js` | 29 项：darwin 小程序包目录布局、win32 逐字回归、appid 推导 |
-| `tools/verify_mac_scan.js` | 36 项：macOS 取码的磁盘探测、提权命令转义、附加被拒判定、lldb 脚本形状 |
+| `tools/verify_mac_scan.js` | 40 项：macOS 取码的磁盘探测、提权命令转义、附加被拒判定、lldb 脚本形状 |
+| `tools/verify_mac_native.js` | 184 项通过 / 1 组在 win32 跳过：原生 helper 契约、严格解码、哈希清单、backend 选择/回退、清理（真实 POSIX 进程树在 macOS/Linux 跑） |
+| `tools/verify_mac_shell.js` | 188 项通过 / 2 项在非 macOS 跳过：取码父侧进程回收、启动文案、共享 Node 探测、plist/LaunchAgent 脚本与 bash -n |
 | `tools/verify_coldstart.js` | 22 项零配置冷启动：临时目录不预置任何配置，断言演示模式可走完绑定→路线→提交，并验证 seed 只在缺失时生成 |
+| `tools/verify_schedule_auth.js` | 38 项：授权分类、北京时间、安全范围/校规、预约预览/批次/冲突；mock 全链路验证暂停→重绑→续跑→success |
+| `tools/verify_check_secrets.js` | 22 项：无 `.git` 的忽略规则回退不误报，正反例仍被秘密规则拦下 |
 | `tools/check-secrets.js` | 敏感信息扫描（学号/手机号/真实域名/长密钥） |
 
 全部跑在临时 `state` 副本上，不碰真实账号。
@@ -250,7 +255,7 @@ node tools/verify_realism.js --check state.json         # 检查已有轨迹
 **软指标**是速度 CV、采样间隔唯一值比例、点-环偏离、accuracy 自相关 —— 超出参考区间只警告。
 
 浏览器侧验收（可选，需先装 Playwright）。**已验证版本**：`@playwright/cli 0.1.17` + `chromium-1217`，
-当前 16 项交互 + 7 项视觉全通过：
+当前 17 项交互 + 7 项视觉（Windows、`chromium-1217` 的已验证版本）。macOS CI QA job 已加入，实际 Actions 结果尚未运行；macOS 实跑待回传：
 
 ```powershell
 npx @playwright/cli --version
@@ -290,11 +295,14 @@ tools/qa/run-qa.sh                 # macOS / Linux
 - **自由跑（FREE）不计入学期有效成绩**（平台实测），只能用来绕开开跑窗口。
 - **取码分两种能力**：`baseUrl` / `signSecret` 是静态的，两平台都能从微信小程序包自动解出；
   绑定码里的 `t`/`d`/`f` 是登录后才存在的运行时值。Windows 直接读进程内存；
-  macOS 先探小程序落盘数据，没命中再用 `osascript` 提权调 lldb 扫内存（弹一次管理员密码）。
-  **原版微信的 hardened runtime 可能拒绝任何附加**（`KD_TOKEN_ERROR=PERMISSION`）——
-  这是 macOS 的平台限制，遇到就用 [docs/macOS.md](docs/macOS.md) 的迁移或粘贴流程，重试无用。
-- **macOS 取码需要 Xcode 命令行工具**（提供 `/usr/bin/lldb`）：`xcode-select --install`。
-- **macOS 取码期间微信会被暂停**：lldb 附加到扫描结束，通常 2~20 秒，进程扫得多时更久。
+  macOS 按磁盘 → 自研预签 helper → lldb 回退。**当前仓库只有 helper 源码、签名/构建脚本与
+  未回填的哈希清单（`sha256:null`），没有预编译二进制**；所以当前 `auto` 实际会回退 lldb，
+  需在 macOS 运行 `bash native/macos/build.sh` 构建签名并提交回填后的清单（详见 `native/macos/README.md`）。
+  **原版微信的 hardened runtime 可能拒绝附加**（`KD_TOKEN_ERROR=PERMISSION`），可改用
+  [docs/macOS.md](docs/macOS.md) 的迁移或粘贴流程。
+- **macOS lldb 取码需要 Xcode 命令行工具**（提供 `/usr/bin/lldb`）：`xcode-select --install`；
+  helper 运行预编译资产时不依赖它，但首次构建 helper 需要 macOS clang/CLT。lldb 附加期间微信会被暂停，
+  通常 2~20 秒；原生 helper 不沿用 lldb 附加流程。
 - **小程序不把 token 落盘**：Windows 微信 4.x 实测 `applet/local`、`mmkv` 里都没有 `sunshine-run`，
   所以 macOS 的第一层（零权限探测）命中率低，多数情况下仍会走到提权扫描。
 - **macOS 不提供演示模式**：没配 `baseUrl` 会直接启动失败并给出两种配置方式。
@@ -309,7 +317,8 @@ tools/qa/run-qa.sh                 # macOS / Linux
 
 ```
 .
-├── server.js              服务器：绑定、规则、干跑、提交、自动排期、调度器
+├── server.js              服务器：绑定、规则、干跑、提交、自动排期、授权状态机、调度器
+├── schedule-core.js       北京时间/窗口/校规/计划/重试/批次摘要纯逻辑（零依赖）
 ├── index.html             前端（单文件内联，零外部资源）
 ├── card-core.js           绑定码正则与编码链（取码器与自检共用）
 ├── bind-wizard.js         一键取码（流式 NDJSON）与本地诊断的端点实现
@@ -329,6 +338,8 @@ tools/qa/run-qa.sh                 # macOS / Linux
 │   ├── api-map.md         平台接口契约（地址与学校信息已占位符化）
 │   ├── kudong_token_re.md 绑定码格式分析
 │   └── 接入新学校.md       如何填写 baseUrl / signSecret / 绑定码
+├── packaging/macos/       LaunchAgent 模板、安装/卸载、日志轮转、可选 caffeinate、Node 探测
+├── native/macos/          自研净室 C helper 源码/entitlements/构建签名脚本/待回填哈希清单
 ├── tools/
 │   ├── mock-platform.js   本地假平台（演示模式内嵌使用，也可独立启动）
 │   ├── auto-config.js     从小程序包解出 baseUrl / signSecret 写入 config.local.json
