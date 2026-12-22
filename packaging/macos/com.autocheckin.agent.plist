@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  LaunchAgent 模板（由 install-agent.sh 调用 render-agent.js 填充 __…__ 占位符后写入
+  ~/Library/LaunchAgents/com.autocheckin.agent.plist，权限 600）。
+  不要直接把带占位符的模板交给 launchctl。兼容 macOS bash 3.2；文件保持 LF。
+  - 后台常驻、登录自动启动、异常退出后 launchd 按 ThrottleInterval 重启。
+  - 日志由 run-agent.sh 统一写入 ~/Library/Logs/auto-run-checkin/agent.log（5 MiB 轮转）；
+    StandardOutPath/StandardErrorPath 只兜底脚本在重定向建立之前的极早期错误。
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>__LABEL__</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>__RUN_AGENT__</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__ROOT_DIR__</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>__NODE_DIR__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOST</key>
+    <string>127.0.0.1</string>
+    <key>KD_SERVICE_MODE</key>
+    <string>launchd</string>
+    <key>KD_CAFFEINATE</key>
+    <string>__CAFFEINATE__</string>
+  </dict>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+
+  <key>ProcessType</key>
+  <string>Background</string>
+
+  <key>StandardOutPath</key>
+  <string>__LOG_DIR__/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__LOG_DIR__/launchd.err.log</string>
+</dict>
+</plist>
