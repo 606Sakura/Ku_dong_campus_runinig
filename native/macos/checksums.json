@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "helper": "kudong-mac-helper",
+  "version": "0.1.0",
+  "description": "项目自研净室 macOS 原生取码 helper（universal Mach-O）；由 native/macos/build.sh 在 macOS 上构建并用 debugger entitlement 签名。",
+  "source": "kudong_mac_helper.c",
+  "entitlement": "com.apple.security.cs.debugger",
+  "minMacOS": "10.13",
+  "default": "universal",
+  "hashNote": "sha256 必须是对最终（已签名）文件字节计算的 64 位小写十六进制；未构建前为 null，mac-scan 在 auto 下会跳过 native 回退 lldb，在 --backend native 下报 NATIVE_MISSING。发布前在 macOS 运行 native/macos/build.sh 后提交回填后的本清单。",
+  "assets": {
+    "universal": {
+      "path": "dist/kudong-mac-helper",
+      "archs": ["arm64", "x86_64"],
+      "sha256": null
+    }
+  }
+}
