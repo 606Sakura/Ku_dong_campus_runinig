@@ -26,6 +26,9 @@ jobs:
       - name: 自检
         run: npm test
 
+      - name: check-secrets 无 .git 回退自检
+        run: node tools/verify_check_secrets.js
+
       # macOS / Linux 上的双击脚本与 QA 驱动是 bash，Windows 的 npm test 覆盖不到它们的语法。
       - name: shell 脚本语法（macOS / Linux）
         if: runner.os != 'Windows'
@@ -34,3 +37,56 @@ jobs:
             [ -e "$f" ] || continue
             bash -n "$f" || { echo "语法错误：$f"; exit 1; }
           done
+
+  qa-macos:
+    # GitHub 托管 macOS 15 镜像；Playwright QA 只在这一个固定平台实跑。
+    # 注意：原 test 矩阵保留 Node 18/20，本 job 单独固定 Node 22。
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 仓库零依赖、没有 lockfile，不能用 setup-node 的 cache: npm；
+      # 直接缓存 npm 的 _npx 安装与 ms-playwright 浏览器（run-qa.sh 从这两个位置探测）。
+      - name: 缓存 Playwright CLI 与 Chromium
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ~/Library/Caches/ms-playwright
+          key: ${{ runner.os }}-${{ runner.arch }}-playwright-cli-0.1.17-pw-1.62.0-alpha
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-playwright-
+
+      - name: 安装 Playwright CLI 与 Chromium
+        run: |
+          # 固定 @playwright/cli 0.1.17，并安装与其自身依赖完全同版本的 playwright，
+          # 让下载的 Chromium revision 与 CLI 匹配（不跟随 latest 漂移）。
+          npx --yes @playwright/cli@0.1.17 --version
+          npx --yes playwright@1.62.0-alpha-1783623505000 install chromium
+
+      # run-qa.sh 自己会起假平台/被测服务、生成临时 state 副本，并按既有约定
+      # 探测 $HOME/.npm/_npx 下的 playwright-cli.js 与 Chromium。
+      - name: 运行 macOS Playwright QA
+        run: bash tools/qa/run-qa.sh
+
+      - name: 上传 QA logs / screenshots / results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-playwright-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            tools/qa/qa-cli-transcript.txt
+            tools/qa/qa-visual-transcript.txt
+            tools/qa/qa-results.json
+            tools/qa/qa-visual-results.json
+            tools/qa/static-checks.json
+            tools/qa/*.png
+            tools/qa/*.log
+            tools/qa/output/
+          if-no-files-found: warn
+          retention-days: 7
