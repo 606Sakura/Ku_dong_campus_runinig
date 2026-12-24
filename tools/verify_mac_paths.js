@@ -12,7 +12,8 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { platformBases, candidatePackages } = require('./auto-config.js');
+const { platformBases, candidatePackages, restartHint } = require('./auto-config.js');
+const { parseArgs, runMigrate } = require('./migrate-from-windows.js');
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -44,6 +45,8 @@ console.log('[A] platformBases — darwin');
   ok(bases.some((b) => b.endsWith('2.0b4.0.9/WeApp/LocalCache/release')), '含 2.0b4.0.9 时代缓存布局');
   // 3.x 的 hash 目录不是 appid，不该被列成基目录
   ok(!bases.some((b) => /\/\.wxapplet\/Applet/.test(b)), '没有把 3.x 的 .wxapplet/Applet/{hash} 当基目录');
+  // 不应有重复项
+  ok(new Set(bases).size === bases.length, 'darwin 基目录不含重复项', JSON.stringify(bases));
 }
 
 // ---------- B. win32 基目录逐字回归 ----------
@@ -154,6 +157,96 @@ console.log('[D] platformBases — linux / 未知平台');
   ok(Array.isArray(bases) && bases.length === 3, 'linux 不崩且返回 3 条（沿用 Windows 布局，不越界访问）');
   const empty = platformBases('win32', {}, '/home/fake');
   ok(empty.every((b) => typeof b === 'string'), 'APPDATA 缺失时不抛异常');
+}
+
+// ---------- E. 重启提示按平台区分 ----------
+console.log('[E] restartHint — 平台启动脚本提示');
+{
+  const macHint = restartHint('darwin');
+  const winHint = restartHint('win32');
+  ok(macHint.includes('启动.command') && !macHint.includes('启动.cmd'), 'darwin 提示 启动.command', macHint);
+  ok(winHint.includes('启动.cmd') && !winHint.includes('启动.command'), 'win32 提示 启动.cmd', winHint);
+}
+
+// ---------- F. migrate-from-windows.js --target ----------
+console.log('[F] migrate-from-windows.js — parseArgs 与 --target 隔离迁移');
+{
+  const p1 = parseArgs(['--target', '/tmp/tgt1', '/tmp/src1', '--dry']);
+  ok(!p1.error && p1.src === '/tmp/src1' && p1.target === path.resolve('/tmp/tgt1') && p1.dry === true,
+    '--target <dir> 在 src 之前时不误判位置参数，--dry 可放任意位置', JSON.stringify(p1));
+
+  const p2 = parseArgs(['--dry', '/tmp/src2', '--target=/tmp/tgt2']);
+  ok(!p2.error && p2.src === '/tmp/src2' && p2.target === path.resolve('/tmp/tgt2') && p2.dry === true,
+    '支持 --target=<dir> 语法且 --dry 可前置', JSON.stringify(p2));
+
+  const pMiss1 = parseArgs(['/tmp/src3', '--target']);
+  ok(Boolean(pMiss1.error), '--target 缺值返回错误', JSON.stringify(pMiss1));
+
+  const pMiss2 = parseArgs(['/tmp/src3', '--target', '--dry']);
+  ok(Boolean(pMiss2.error), '--target 后直接跟 --dry 视为缺值错误', JSON.stringify(pMiss2));
+
+  const pMiss3 = parseArgs(['/tmp/src3', '--target=']);
+  ok(Boolean(pMiss3.error), '--target= 空值返回错误', JSON.stringify(pMiss3));
+
+  ok(runMigrate(['/tmp/src3', '--target']) === 2, '--target 缺值时 runMigrate 返回退出码 2');
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kd-migrate-'));
+  try {
+    const srcDir = path.join(tmp, 'win-src');
+    const tgtDir = path.join(tmp, 'mac-tgt');
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.mkdirSync(tgtDir, { recursive: true });
+
+    const srcState = {
+      schemaVersion: 2,
+      active: 'U1',
+      accounts: { U1: { creds: { t: 'tok-new', d: 'dev-new' }, routes: [], runs: [], schedules: [] } },
+    };
+    const srcCfg = { baseUrl: 'https://new.example.edu/sunshine', signSecret: 'a'.repeat(64) };
+    fs.writeFileSync(path.join(srcDir, 'state.json'), JSON.stringify(srcState, null, 2));
+    fs.writeFileSync(path.join(srcDir, 'config.local.json'), JSON.stringify(srcCfg, null, 2));
+
+    // 1) --dry 不写任何文件
+    const rcDry = runMigrate([srcDir, '--target', tgtDir, '--dry']);
+    ok(rcDry === 0, '--target + --dry 返回 0', rcDry);
+    ok(!fs.existsSync(path.join(tgtDir, 'state.json')) && !fs.existsSync(path.join(tgtDir, 'config.local.json')),
+      '--dry 未在目标目录写入文件');
+
+    // 2) 实跑迁移到空目标目录
+    const rcReal = runMigrate(['--target', tgtDir, srcDir]);
+    ok(rcReal === 0, '--target 实跑返回 0', rcReal);
+    const gotState = JSON.parse(fs.readFileSync(path.join(tgtDir, 'state.json'), 'utf8'));
+    const gotCfg = JSON.parse(fs.readFileSync(path.join(tgtDir, 'config.local.json'), 'utf8'));
+    ok(gotState.accounts.U1.creds.t === 'tok-new', 'state.json 已迁入目标目录');
+    ok(gotCfg.baseUrl === srcCfg.baseUrl && gotCfg.signSecret === srcCfg.signSecret, 'config.local.json 已迁入目标目录');
+
+    // 3) 目标已有文件时必须先备份再覆盖
+    const oldState = { schemaVersion: 2, active: 'OLD', accounts: { OLD: { creds: { t: 'tok-old', d: 'dev-old' } } } };
+    const oldCfg = { baseUrl: 'https://old.example.edu/sunshine', signSecret: 'b'.repeat(64) };
+    fs.writeFileSync(path.join(tgtDir, 'state.json'), JSON.stringify(oldState, null, 2));
+    fs.writeFileSync(path.join(tgtDir, 'config.local.json'), JSON.stringify(oldCfg, null, 2));
+
+    const rcOverwrite = runMigrate([srcDir, `--target=${tgtDir}`]);
+    ok(rcOverwrite === 0, '目标已有文件时使用 --target=<dir> 迁移返回 0', rcOverwrite);
+    const entries = fs.readdirSync(tgtDir);
+    const stateBaks = entries.filter((f) => /^state\.pre-migrate-.*\.json$/.test(f));
+    const cfgBaks = entries.filter((f) => /^config\.local\.pre-migrate-.*\.json$/.test(f));
+    ok(stateBaks.length === 1, '原 state.json 已生成备份文件', entries.join(','));
+    ok(cfgBaks.length === 1, '原 config.local.json 已生成备份文件', entries.join(','));
+    if (stateBaks.length === 1) {
+      const bakSt = JSON.parse(fs.readFileSync(path.join(tgtDir, stateBaks[0]), 'utf8'));
+      ok(bakSt.active === 'OLD', 'state.json 备份保留了旧内容');
+    }
+    if (cfgBaks.length === 1) {
+      const bakCfg = JSON.parse(fs.readFileSync(path.join(tgtDir, cfgBaks[0]), 'utf8'));
+      ok(bakCfg.baseUrl === oldCfg.baseUrl, 'config.local.json 备份保留了旧内容');
+    }
+    const finalState = JSON.parse(fs.readFileSync(path.join(tgtDir, 'state.json'), 'utf8'));
+    const finalCfg = JSON.parse(fs.readFileSync(path.join(tgtDir, 'config.local.json'), 'utf8'));
+    ok(finalState.active === 'U1' && finalCfg.baseUrl === srcCfg.baseUrl, '目标目录已更新为新迁移的内容');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 console.log(`\nmacOS 路径逻辑：${pass} 通过 / ${fail} 失败`);

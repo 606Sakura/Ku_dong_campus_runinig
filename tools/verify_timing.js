@@ -14,10 +14,10 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn } = require('child_process');
-const { waitReady } = require('./lib/wait-ready.js');
+const { waitReady, assertPortFree } = require('./lib/wait-ready.js');
 
 const ROOT = path.join(__dirname, '..');
-const MOCK_PORT = Number(process.env.KD_TIMING_MOCK_PORT) || 8788;
+const MOCK_PORT = Number(process.env.KD_TIMING_MOCK_PORT) || 8798;
 const MOCK = `http://127.0.0.1:${MOCK_PORT}`;
 const SCALE = 0.01;
 const stateFile = path.join(os.tmpdir(), `kd-timing-state-${process.pid}.json`);
@@ -67,8 +67,16 @@ function seedState(session) {
 }
 
 (async () => {
+  await assertPortFree(MOCK_PORT);
+  const instanceId = `timing-${process.pid}-${Date.now()}`;
   const mock = spawn(process.execPath, [path.join(ROOT, 'tools', 'mock-platform.js')], {
-    env: { ...process.env, PORT: String(MOCK_PORT), KD_TIME_SCALE: String(SCALE), KD_MOCK_TIME_TOLERANCE_SEC: '2' },
+    env: {
+      ...process.env,
+      PORT: String(MOCK_PORT),
+      KD_TIME_SCALE: String(SCALE),
+      KD_MOCK_TIME_TOLERANCE_SEC: '2',
+      KD_MOCK_INSTANCE_ID: instanceId,
+    },
     stdio: ['ignore', 'pipe', 'pipe'], cwd: ROOT,
   });
   const mockOut = [];
@@ -76,7 +84,9 @@ function seedState(session) {
   mock.stderr.on('data', (c) => mockOut.push(String(c)));
 
   try {
-    await waitReady(MOCK + '/mock/log', mock, mockOut, '假平台');
+    await waitReady(MOCK + '/mock/log', mock, mockOut, '假平台', 12000, {
+      checkBody: (text) => text.includes(instanceId),
+    });
     await req(MOCK + '/mock/reset', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
 
     // ---------- A. 零等待 vs 真实等待 ----------
@@ -177,4 +187,7 @@ function seedState(session) {
 
   console.log('\n结果：通过 ' + pass + ' 项，失败 ' + fail + ' 项');
   if (fail) { console.log('失败项：\n  - ' + bad.join('\n  - ')); process.exitCode = 1; }
-})();
+})().catch((err) => {
+  console.error('[verify_timing] 启动失败：' + (err && err.message ? err.message : err));
+  process.exit(1);
+});
