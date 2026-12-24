@@ -27,6 +27,18 @@ function ok(cond, name, extra) {
 const FAKE_HOME = '/Users/fake';          // 不带结尾斜杠：带斜杠会命中 check-secrets 的 POSIX 个人目录规则
 const FAKE_TOKEN = '11111111-2222-3333-4444-555555555555';   // 在 check-secrets 的 ALLOW 里
 const FAKE_DEV = 'dev_aaaaaaaaaaaaaaaa';
+const FAKE_FP = 'a1b2c3d4';
+
+function expectThrow(fn, wantCode, wantExit, name) {
+  try {
+    fn();
+    ok(false, name, '没有抛错');
+  } catch (e) {
+    const codeOk = e && e.kdCode === wantCode;
+    const exitOk = wantExit === undefined || (e && e.kdExit === wantExit);
+    ok(codeOk && exitOk, name, 'got ' + ((e && e.kdCode) || '(none)') + '/' + (e && e.kdExit) + ' ' + (e && e.message));
+  }
+}
 
 // ---------- A. 基目录 ----------
 console.log('[A] storageBases');
@@ -138,6 +150,8 @@ console.log('[F] tools/lldb_scan.py');
   const py = fs.readFileSync(pyPath, 'utf8');
   ok(/^import lldb\b/m.test(py), '显式 import lldb');
   ok(py.includes('SBMemoryRegionInfo()') && py.includes('GetMemoryRegionInfo(addr, region)'), '按 SBProcess.GetMemoryRegionInfo(addr, region) 签名调用');
+  ok(/region\.IsReadable\(\)\s+and\s+region\.IsWritable\(\)/.test(py), '只扫描可读且可写内存段（跳过只读 dyld_shared_cache）');
+  ok(py.includes('.splitlines()') && py.includes('result.PutCString("[kd]" + line)'), 'kdscan 为单个块内的每一行都加 [kd] 前缀');
   ok(py.includes('sunshine-run'), '含 needle');
   ok(py.includes('__lldb_init_module'), '含 lldb 模块入口');
   ok(py.includes('command script add'), '注册了 kdscan 命令');
@@ -147,9 +161,159 @@ console.log('[F] tools/lldb_scan.py');
   if (process.platform === 'darwin') {
     const lldb = mac.lldbPath();
     if (lldb) {
-      const r = spawnSync(lldb, ['--batch', '-o', 'command script import "' + pyPath + '"', '-o', 'help kdscan'], { encoding: 'utf8', timeout: 15000 });
+      const lldbEnv = Object.assign({}, process.env, { PYTHONDONTWRITEBYTECODE: '1' });
+      const pycacheDir = path.join(__dirname, '__pycache__');
+      const hadPycacheBefore = fs.existsSync(pycacheDir);
+      const r = spawnSync(lldb, ['--batch', '-o', 'command script import "' + pyPath + '"', '-o', 'help kdscan'], {
+        encoding: 'utf8',
+        timeout: 15000,
+        env: lldbEnv,
+      });
       const combined = String(r.stdout || '') + String(r.stderr || '');
       ok(r.status === 0 && combined.includes('Syntax: kdscan'), 'macOS lldb 实机成功导入并注册 kdscan 命令', combined.slice(0, 200));
+
+      // 通过 lldb 内嵌 Python 直接驱动 lldb_scan._windows / _scan / kdscan：
+      // 验证只读段被跳过、单块多命中每行都带 [kd] 前缀，且无论成败都会 Detach。
+      const tmpPy = fs.mkdtempSync(path.join(os.tmpdir(), 'kd-lldb-py-'));
+      try {
+        const harness = path.join(tmpPy, 'test_lldb_scan.py');
+        const outJson = path.join(tmpPy, 'out.json');
+        const pyTest = [
+          'import json',
+          'import lldb_scan',
+          '',
+          'TOKEN = ' + JSON.stringify(FAKE_TOKEN),
+          'DEV = ' + JSON.stringify(FAKE_DEV),
+          'FP = ' + JSON.stringify(FAKE_FP),
+          'PAD = b" " + (b"." * 1200) + b" "',
+          'MULTI = (',
+          '    b"prefix sunshine-run: " + TOKEN.encode() + PAD',
+          '    + b"mid sunshine-run-device-id: " + DEV.encode() + PAD',
+          '    + b"tail sunshine-run-device-fp: " + FP.encode()',
+          ')',
+          'RO_DECOY = b"decoy sunshine-run: 00000000-0000-0000-0000-000000000000"',
+          '',
+          'win_lines = [l for l in lldb_scan._windows(MULTI).decode("ascii").splitlines() if l]',
+          '',
+          'class FakeErr:',
+          '    def __init__(self, ok=True):',
+          '        self._ok = ok',
+          '    def Fail(self):',
+          '        return not self._ok',
+          '    def Success(self):',
+          '        return self._ok',
+          '',
+          'class FakeRegion:',
+          '    def __init__(self):',
+          '        self.base = 0',
+          '        self.end = 0',
+          '        self.r = False',
+          '        self.w = False',
+          '    def GetRegionBase(self):',
+          '        return self.base',
+          '    def GetRegionEnd(self):',
+          '        return self.end',
+          '    def IsReadable(self):',
+          '        return self.r',
+          '    def IsWritable(self):',
+          '        return self.w',
+          '',
+          'class FakeLldb:',
+          '    SBError = FakeErr',
+          '    SBMemoryRegionInfo = FakeRegion',
+          '',
+          'class FakeProcess:',
+          '    def __init__(self):',
+          '        self.regions = [',
+          '            (0x1000, 0x2000, True, False, RO_DECOY),',
+          '            (0x2000, 0x4000, True, True, MULTI),',
+          '        ]',
+          '        self.read_addrs = []',
+          '        self.detached = False',
+          '    def GetMemoryRegionInfo(self, addr, region):',
+          '        for base, end, r, w, _ in self.regions:',
+          '            if addr < end:',
+          '                region.base = base',
+          '                region.end = end',
+          '                region.r = r',
+          '                region.w = w',
+          '                return FakeErr(True)',
+          '        return FakeErr(False)',
+          '    def ReadMemory(self, pos, n, err):',
+          '        self.read_addrs.append(pos)',
+          '        for base, end, _, _, payload in self.regions:',
+          '            if base <= pos < end:',
+          '                off = pos - base',
+          '                err._ok = True',
+          '                return payload[off:off + n]',
+          '        err._ok = False',
+          '        return b""',
+          '    def Detach(self):',
+          '        self.detached = True',
+          '',
+          'class FakeTarget:',
+          '    def __init__(self, proc):',
+          '        self._proc = proc',
+          '    def GetProcess(self):',
+          '        return self._proc',
+          '',
+          'class FakeDebugger:',
+          '    def __init__(self, proc):',
+          '        self._target = FakeTarget(proc)',
+          '    def GetSelectedTarget(self):',
+          '        return self._target',
+          '',
+          'class FakeResult:',
+          '    def __init__(self):',
+          '        self.lines = []',
+          '    def PutCString(self, s):',
+          '        self.lines.append(s)',
+          '',
+          'orig_lldb = lldb_scan.lldb',
+          'proc = FakeProcess()',
+          'res = FakeResult()',
+          'try:',
+          '    lldb_scan.lldb = FakeLldb',
+          '    lldb_scan.kdscan(FakeDebugger(proc), "", res, {})',
+          'finally:',
+          '    lldb_scan.lldb = orig_lldb',
+          '',
+          'with open(' + JSON.stringify(outJson) + ', "w", encoding="utf-8") as f:',
+          '    json.dump({',
+          '        "win_lines": win_lines,',
+          '        "kd_lines": res.lines,',
+          '        "read_addrs": proc.read_addrs,',
+          '        "detached": proc.detached,',
+          '    }, f)',
+          '',
+        ].join('\n');
+        fs.writeFileSync(harness, pyTest, 'utf8');
+        const rp = spawnSync(lldb, [
+          '--batch',
+          '-o', 'command script import "' + pyPath + '"',
+          '-o', 'script exec(compile(open(' + JSON.stringify(harness) + ').read(), ' + JSON.stringify(harness) + ', "exec"))',
+        ], { encoding: 'utf8', timeout: 15000, env: lldbEnv });
+        const hasOut = fs.existsSync(outJson);
+        ok(rp.status === 0 && hasOut, 'macOS lldb 内嵌 Python 执行 lldb_scan 单元测试', (rp.stderr || rp.stdout || '').slice(0, 200));
+        if (hasOut) {
+          const data = JSON.parse(fs.readFileSync(outJson, 'utf8'));
+          ok(Array.isArray(data.win_lines) && data.win_lines.length === 3, '_windows 对单块 3 处命中输出 3 行', data.win_lines && data.win_lines.length);
+          ok(Array.isArray(data.kd_lines) && data.kd_lines.length === 3, 'kdscan 对单块 3 处命中输出 3 条 PutCString', data.kd_lines && data.kd_lines.length);
+          ok(data.kd_lines.every((l) => l.startsWith('[kd]') && !l.includes('\n')), 'kdscan 每一行都独立带 [kd] 前缀且不含内嵌换行', JSON.stringify(data.kd_lines));
+          ok(data.read_addrs.includes(0x2000) && !data.read_addrs.includes(0x1000), '_scan 跳过只读内存段、仅读取可读可写段', JSON.stringify(data.read_addrs));
+          ok(data.detached === true, 'kdscan 结束后调用 process.Detach()');
+          const simulatedStdout = data.kd_lines.join('\n') + '\n';
+          const kept = simulatedStdout.split('\n').filter((l) => l.startsWith('[kd]')).map((l) => l.slice(4)).join('\n');
+          const extracted = mac.grabPrefixed(kept);
+          ok(extracted.t === FAKE_TOKEN && extracted.d === FAKE_DEV && extracted.f === FAKE_FP,
+            'mac-scan 按 [kd] 过滤后完整保留单块内的 token/dev/fp 三处命中', JSON.stringify(extracted));
+        }
+      } finally {
+        fs.rmSync(tmpPy, { recursive: true, force: true });
+      }
+      if (!hadPycacheBefore) {
+        ok(!fs.existsSync(pycacheDir), 'PYTHONDONTWRITEBYTECODE=1 下导入 lldb_scan.py 不生成 tools/__pycache__/');
+      }
     }
   }
 }
@@ -162,5 +326,77 @@ console.log('[G] 绑定码往返');
   ok(back.t === FAKE_TOKEN && back.d === FAKE_DEV && back.f === '', 'makeCard/unmake 往返一致');
 }
 
-console.log(`\nmacOS 取码逻辑：${pass} 通过 / ${fail} 失败`);
-process.exit(fail ? 1 : 0);
+// ---------- H. parseElevatedHit（JSON 命中 / 杂行+JSON / 前缀窗口回退） ----------
+console.log('[H] parseElevatedHit');
+{
+  const withFp = mac.parseElevatedHit(JSON.stringify({ t: FAKE_TOKEN, d: FAKE_DEV, f: FAKE_FP }) + '\n');
+  ok(withFp && withFp.t === FAKE_TOKEN && withFp.d === FAKE_DEV && withFp.f === FAKE_FP, 'JSON {t,d,f} 完整解析');
+
+  const withoutFp = mac.parseElevatedHit('  ' + JSON.stringify({ t: FAKE_TOKEN, d: FAKE_DEV }) + '  \r\n');
+  ok(withoutFp && withoutFp.t === FAKE_TOKEN && withoutFp.d === FAKE_DEV && withoutFp.f === '', 'JSON {t,d}（无 f）解析并归一 f=""');
+
+  const nullFp = mac.parseElevatedHit(JSON.stringify({ t: FAKE_TOKEN, d: FAKE_DEV, f: null }));
+  ok(nullFp && nullFp.t === FAKE_TOKEN && nullFp.d === FAKE_DEV && nullFp.f === '', 'JSON {t,d,f:null} 归一 f=""');
+
+  const strayLeading = mac.parseElevatedHit('warning: stray banner\nanother notice\n' + JSON.stringify({ t: FAKE_TOKEN, d: FAKE_DEV, f: FAKE_FP }) + '\n');
+  ok(strayLeading && strayLeading.t === FAKE_TOKEN && strayLeading.d === FAKE_DEV && strayLeading.f === FAKE_FP, '前置杂行 + JSON 行也能解析');
+
+  const strayBoth = mac.parseElevatedHit('banner\n  ' + JSON.stringify({ t: FAKE_TOKEN, d: FAKE_DEV }) + '\ntrailing info\n');
+  ok(strayBoth && strayBoth.t === FAKE_TOKEN && strayBoth.d === FAKE_DEV && strayBoth.f === '', '前后都有杂行时仍能提取 JSON 行');
+
+  const prefixed = mac.parseElevatedHit('noise sunshine-run: ' + FAKE_TOKEN + ' sunshine-run-device-id: ' + FAKE_DEV + ' sunshine-run-device-fp: ' + FAKE_FP);
+  ok(prefixed && prefixed.t === FAKE_TOKEN && prefixed.d === FAKE_DEV && prefixed.f === FAKE_FP, '非 JSON 时回退到 grabPrefixed 前缀窗口');
+
+  ok(mac.parseElevatedHit('garbage ' + FAKE_TOKEN) === null, '裸 UUID 垃圾返回 null');
+  ok(mac.parseElevatedHit(JSON.stringify({ t: 'not-a-uuid', d: FAKE_DEV, f: '' })) === null, '非法 token JSON 返回 null');
+}
+
+// ---------- I. interpretLldbResult / interpretNativeResult 取消码 (-128) ----------
+console.log('[I] USER_CANCEL (-128) & scanPid');
+{
+  const cancelSamples = [
+    ['英文 (-128)', { status: 1, stderr: '34:102: execution error: User canceled. (-128)\n' }],
+    ['任意语言 (-128)', { status: 1, stderr: 'execution error: Benutzereingabe abgebrochen. (-128)' }],
+    ['日文 (-128)', { status: 1, stderr: 'execution error: ユーザによってキャンセルされました。 (-128)\n' }],
+  ];
+  for (const [label, sample] of cancelSamples) {
+    expectThrow(() => mac.interpretLldbResult(sample), 'USER_CANCEL', 6, 'interpretLldbResult ' + label + ' → USER_CANCEL/6');
+    expectThrow(() => mac.interpretNativeResult(sample), 'USER_CANCEL', 6, 'interpretNativeResult ' + label + ' → USER_CANCEL/6');
+  }
+
+  const lldbWithStray = mac.interpretLldbResult({
+    status: 0,
+    stdout: 'stray notice\n' + JSON.stringify({ t: FAKE_TOKEN, d: FAKE_DEV, f: FAKE_FP }) + '\n',
+    stderr: '',
+  });
+  ok(lldbWithStray.source === 'lldb' && lldbWithStray.t === FAKE_TOKEN && lldbWithStray.d === FAKE_DEV && lldbWithStray.f === FAKE_FP,
+    'interpretLldbResult 正确解析带前置杂行的 JSON 输出');
+}
+
+(async () => {
+  let seenOpts = null;
+  const multiHitStdout = [
+    '(lldb) kdscan',
+    '[kd]chunk1 sunshine-run: ' + FAKE_TOKEN + ' tail',
+    '[kd]chunk2 sunshine-run-device-id: ' + FAKE_DEV + ' tail',
+    '[kd]chunk3 sunshine-run-device-fp: ' + FAKE_FP + ' tail',
+    '(lldb) quit',
+  ].join('\n');
+  const r = await mac.scanPid('/fake/lldb', 12345, {
+    runCommand: async (cmd, args, opts) => {
+      seenOpts = opts;
+      return { stdout: multiHitStdout, stderr: '', status: 0, timedOut: false };
+    },
+  });
+  ok(seenOpts && seenOpts.env && seenOpts.env.PYTHONDONTWRITEBYTECODE === '1',
+    'scanPid 向 lldb 传递 PYTHONDONTWRITEBYTECODE=1');
+  const hit = mac.grabPrefixed(r.text);
+  ok(hit.t === FAKE_TOKEN && hit.d === FAKE_DEV && hit.f === FAKE_FP,
+    'scanPid 完整保留多条 [kd] 命中行供 grabPrefixed 提取', JSON.stringify(hit));
+
+  console.log(`\nmacOS 取码逻辑：${pass} 通过 / ${fail} 失败`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error('\n自检脚本自身出错：', e && e.stack ? e.stack : e);
+  process.exit(1);
+});

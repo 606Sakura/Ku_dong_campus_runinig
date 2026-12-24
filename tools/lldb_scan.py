@@ -39,7 +39,7 @@ def _scan(process, target):
         end = region.GetRegionEnd()
         if end <= addr:      # 防死循环，与 ps1 的 next <= cursor 一致
             break
-        if region.IsReadable():
+        if region.IsReadable() and region.IsWritable():
             pos = base
             while pos < end:
                 n = min(CHUNK, end - pos)
@@ -60,7 +60,9 @@ def kdscan(debugger, command, result, internal_dict):
     try:
         for chunk in _scan(process, target):
             if chunk:
-                result.PutCString("[kd]" + chunk.decode("ascii", "replace").rstrip("\n"))
+                for line in chunk.decode("ascii", "replace").splitlines():
+                    if line:
+                        result.PutCString("[kd]" + line)
     finally:
         process.Detach()      # 无论如何都要恢复微信运行
 

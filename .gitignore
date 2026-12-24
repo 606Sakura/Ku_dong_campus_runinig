@@ -37,6 +37,8 @@ tools/qa/*-results.json
 tools/qa/*.txt
 tools/qa/*.log
 tools/qa/static-checks.json
+__pycache__/
+*.pyc
 
 # 截图与录屏最容易被顺手提交
 *.png

@@ -586,7 +586,11 @@ async function scanPid(lldb, pid, opts) {
   const runner = o.runCommand || runManaged;
   const r = await runner(lldb, ['--batch', '-p', String(pid),
     '-o', 'command script import "' + LLDB_PY + '"', '-o', 'kdscan'],
-  { timeoutMs, killGraceMs: o.killGraceMs });
+  {
+    timeoutMs,
+    killGraceMs: o.killGraceMs,
+    env: Object.assign({}, process.env, o.env || {}, { PYTHONDONTWRITEBYTECODE: '1' }),
+  });
   const out = String(r.stdout || '');
   const lines = out.split('\n').filter((l) => l.startsWith('[kd]')).map((l) => l.slice(4));
   return {
@@ -638,9 +642,10 @@ async function elevatedScan(opts) {
 // 旧格式/测试输入。旧实现只 grabPrefixed，会把成功的 lldb 结果误判为 NOT_FOUND；这里两种都认。
 function parseElevatedHit(stdout) {
   const raw = String(stdout == null ? '' : stdout).trim();
-  if (raw && raw[0] === '{') {
+  const tryJson = (s) => {
+    if (!s || s[0] !== '{') return null;
     try {
-      const obj = JSON.parse(raw);
+      const obj = JSON.parse(s);
       if (obj && typeof obj === 'object' && !Array.isArray(obj)
         && typeof obj.t === 'string' && RE_NATIVE_TOKEN.test(obj.t)
         && typeof obj.d === 'string' && RE_NATIVE_DEV.test(obj.d)
@@ -648,7 +653,18 @@ function parseElevatedHit(stdout) {
           || (typeof obj.f === 'string' && RE_NATIVE_FP.test(obj.f)))) {
         return { t: obj.t, d: obj.d, f: typeof obj.f === 'string' ? obj.f : '' };
       }
-    } catch { /* 不是 JSON：退回前缀窗口格式 */ }
+    } catch { /* 不是 JSON：继续尝试或退回前缀窗口格式 */ }
+    return null;
+  };
+  const direct = tryJson(raw);
+  if (direct) return direct;
+  const lines = raw.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i].trim();
+    if (line.startsWith('{') && line.endsWith('}')) {
+      const parsed = tryJson(line);
+      if (parsed) return parsed;
+    }
   }
   const hit = grabPrefixed(raw);
   return hit.t && hit.d ? { t: hit.t, d: hit.d, f: hit.f || '' } : null;
