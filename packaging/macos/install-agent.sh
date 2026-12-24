@@ -7,8 +7,8 @@
 # 也可用环境变量 KD_CAFFEINATE=1 达到同样效果（模板只记 1/0）。
 
 set -u
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)" || exit 1
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)" || exit 1
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)" || exit 1
+ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." >/dev/null && pwd -P)" || exit 1
 LABEL="com.autocheckin.agent"
 TEMPLATE="$SCRIPT_DIR/$LABEL.plist"
 RENDERER="$SCRIPT_DIR/render-agent.js"
@@ -75,7 +75,7 @@ trap 'cleanup_tmp; exit 143' TERM
 trap 'cleanup_tmp; exit 129' HUP
 
 if ! mkdir -p "$AGENTS_DIR" "$LOG_DIR"; then
-  echo "[安装失败] 无法创建 $AGENTS_DIR 或 $LOG_DIR。" >&2
+  echo "[安装失败] 无法创建 $AGENTS_DIR 或 ${LOG_DIR}。" >&2
   exit 1
 fi
 
@@ -99,7 +99,7 @@ else
 fi
 chmod 600 "$TMP_PLIST" || exit 1
 if ! mv -f "$TMP_PLIST" "$PLIST"; then
-  echo "[安装失败] 无法写入 $PLIST。" >&2
+  echo "[安装失败] 无法写入 ${PLIST}。" >&2
   exit 1
 fi
 chmod 600 "$PLIST" || exit 1
@@ -119,7 +119,7 @@ while [ "$TRY" -lt 5 ]; do
   if [ "$TRY" -lt 5 ]; then sleep 0.5; fi
 done
 if [ "$LOADED" -ne 1 ]; then
-  echo "[安装失败] plist 已写入 $PLIST，但 launchctl bootstrap $DOMAIN 失败。" >&2
+  echo "[安装失败] plist 已写入 ${PLIST}，但 launchctl bootstrap $DOMAIN 失败。" >&2
   echo "  请确认已登录图形桌面；可手动重试：launchctl bootstrap \"$DOMAIN\" \"$PLIST\"" >&2
   echo "  查看日志：$LOG_DIR/agent.log；卸载：bash \"$SCRIPT_DIR/uninstall-agent.sh\"" >&2
   exit 1
@@ -142,7 +142,7 @@ PORT_SHOWN=$((10#$PORT_TEXT))
 echo
 echo " [OK] LaunchAgent 已安装并启动：$LABEL"
 echo " 状态   : $print_status"
-echo " plist  : $PLIST（权限 600）"
+echo " plist  : ${PLIST}（权限 600）"
 echo " 防休眠 : $([ "$CAFFEINATE" = "1" ] && echo '开（caffeinate -i）' || echo '关（加 --caffeinate 可开启）')"
 echo " 日志   : $LOG_DIR/agent.log（达到 5 MiB 时轮转为 agent.log.1，只保留一个旧文件）"
 echo " 地址   : http://127.0.0.1:$PORT_SHOWN/  （后台运行不会自动打开浏览器）"

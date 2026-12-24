@@ -6,7 +6,7 @@
 # 需要时会弹一次管理员密码）。附加被拒等错误会打 KD_TOKEN_ERROR=… 并给出粘贴/迁移步骤。
 # 本脚本在跑任何 node 命令前用共享探测函数找 Node >= 18（Finder 双击的 PATH 常常不含 Homebrew/nvm）。
 
-ROOT="$(cd "$(dirname "$0")" && pwd -P)" || exit 1
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)" || exit 1
 cd "$ROOT" || exit 1
 
 if [ ! -r "$ROOT/packaging/macos/lib/node.sh" ]; then
@@ -30,7 +30,7 @@ if [ -z "${PORT:-}" ]; then PORT=8787; fi
 export PORT
 
 echo
-echo "  使用 Node $KD_NODE_VERSION（$NODE）"
+echo "  使用 Node ${KD_NODE_VERSION}（${NODE}）"
 echo " === 自动配置（从微信小程序包解出平台地址与签名密钥）==="
 echo " 前提：Mac 微信已登录，并且打开过「校园跑」小程序首页。"
 echo
@@ -55,7 +55,7 @@ echo
 BIND=$?
 if [ "$BIND" -ne 0 ]; then
   echo
-  echo " [失败] 没能自动取码（退出码 $BIND）。按上面的提示处理，或用粘贴/迁移路径（见 docs/macOS.md）。"
+  echo " [失败] 没能自动取码（退出码 ${BIND}）。按上面的提示处理，或用粘贴/迁移路径（见 docs/macOS.md）。"
 else
   echo
   echo " [OK] 已绑定。回到网页继续。"

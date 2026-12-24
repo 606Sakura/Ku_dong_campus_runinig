@@ -6,8 +6,8 @@
 #   单个文件超过 5 MiB 时重命名为 agent.log.1（覆盖更早的旧文件，只保留一个），随后写新的 agent.log。
 # 兼容 macOS 自带 bash 3.2，必须保持 LF。测试可用 KD_LOG_DIR / KD_LOG_MAX_BYTES 指向临时目录/小额阈值。
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)" || exit 1
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)" || exit 1
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)" || exit 1
+ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." >/dev/null && pwd -P)" || exit 1
 
 if [ -z "${HOME:-}" ] && [ -z "${KD_LOG_DIR:-}" ]; then
   echo "[run-agent] 找不到 HOME，无法定位日志目录。" >&2
@@ -75,11 +75,11 @@ fi
 NODE="$KD_NODE_BIN"
 NODE_DIR="$(dirname "$NODE")"
 export PATH="$NODE_DIR:$PATH"
-kd_log "Node $KD_NODE_VERSION：$NODE"
+kd_log "Node ${KD_NODE_VERSION}：${NODE}"
 
 PORT_RAW="$(kd_resolve_port "$ROOT")"
 if ! kd_valid_port "$PORT_RAW"; then
-  kd_log "端口无效：$PORT_RAW（检查 PORT 环境变量或 config.local.json 的 port），后台服务未启动。"
+  kd_log "端口无效：${PORT_RAW}（检查 PORT 环境变量或 config.local.json 的 port），后台服务未启动。"
   exit 1
 fi
 PORT=$((10#$PORT_RAW))
@@ -114,7 +114,7 @@ cleanup() {
 }
 
 on_signal() {
-  kd_log "收到 $1，正在停止服务。"
+  kd_log "收到 ${1}，正在停止服务。"
   exit "$2"
 }
 
@@ -142,5 +142,5 @@ wait "$SERVER_PID"
 STATUS=$?
 SERVER_PID=""
 cleanup
-kd_log "服务已退出（退出码 $STATUS）。"
+kd_log "服务已退出（退出码 ${STATUS}）。"
 exit "$STATUS"

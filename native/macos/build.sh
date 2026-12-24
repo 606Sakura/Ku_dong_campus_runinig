@@ -7,7 +7,7 @@
 # 发布资产不需要 lldb/CLT）。Windows 无法执行本脚本；可在 Windows 上做的是 bash -n 语法检查。
 set -eu
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)"
 SRC="$HERE/kudong_mac_helper.c"
 OUT="$HERE/dist/kudong-mac-helper"
 BUILD_DIR="$HERE/build"
@@ -18,7 +18,7 @@ SKIP_SIGN="${KD_SKIP_SIGN:-0}"
 for arg in "$@"; do
   case "$arg" in
     --skip-sign) SKIP_SIGN=1 ;;
-    *) echo "未知参数：$arg（只支持 --skip-sign）" >&2; exit 64 ;;
+    *) echo "未知参数：${arg}（只支持 --skip-sign）" >&2; exit 64 ;;
   esac
 done
 
@@ -82,7 +82,7 @@ case " $ARCHS " in
   *" x86_64 "*) ;;
   *) echo "lipo 结果缺少 x86_64：$ARCHS" >&2; exit 1 ;;
 esac
-echo "编译 OK：$OUT（archs: $ARCHS）"
+echo "编译 OK：${OUT}（archs: ${ARCHS}）"
 
 if [ "$SKIP_SIGN" = "1" ]; then
   echo "已跳过签名（--skip-sign）：只生成未签名 universal 用于编译检查，不前移固定哈希清单。"

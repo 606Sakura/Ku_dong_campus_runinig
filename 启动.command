@@ -4,7 +4,7 @@
 #       就绪后才 open 浏览器。服务提前退出/启动超时/端口被占都不打开页面。
 # 注意：窗口关闭（SIGHUP）或 Ctrl+C 会回收本次启动的服务；要后台常驻请用 LaunchAgent（见 docs/macOS.md）。
 
-ROOT="$(cd "$(dirname "$0")" && pwd -P)" || exit 1
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)" || exit 1
 cd "$ROOT" || exit 1
 
 if [ ! -r "$ROOT/packaging/macos/lib/node.sh" ] || [ ! -r "$ROOT/packaging/macos/lib/probe.sh" ]; then
@@ -29,7 +29,7 @@ export PATH="$NODE_DIR:$PATH"
 PORT_RAW="$(kd_resolve_port "$ROOT")"
 if ! kd_valid_port "$PORT_RAW"; then
   echo
-  echo " [启动失败] 端口无效：$PORT_RAW（应为 1..65535 的整数；检查环境变量 PORT 或 config.local.json 的 port）。"
+  echo " [启动失败] 端口无效：${PORT_RAW}（应为 1..65535 的整数；检查环境变量 PORT 或 config.local.json 的 port）。"
   echo
   kd_pause_if_tty
   exit 1
@@ -52,7 +52,7 @@ fi
 
 echo
 echo "  校园跑 · 自助工具"
-echo "  Node     : $KD_NODE_VERSION（$NODE）"
+echo "  Node     : ${KD_NODE_VERSION}（${NODE}）"
 echo "  地址     : $URL"
 echo "  首次使用 : 打开页面，点「一键读取微信信息」填入绑定码"
 echo "             需要时会弹一次管理员密码（扫描微信内存，具体取决于取码后端）；"
@@ -132,7 +132,7 @@ if [ "$READY" -ne 1 ]; then
     SERVER_PID=""
     [ "$STATUS" -ne 0 ] || STATUS=1
     echo
-    echo " [启动失败] 服务在就绪前退出（退出码 $STATUS），未打开浏览器。请按上方日志排查。"
+    echo " [启动失败] 服务在就绪前退出（退出码 ${STATUS}），未打开浏览器。请按上方日志排查。"
   else
     echo
     echo " [启动失败] 等待服务就绪超时（约 30 秒），未打开浏览器。"
@@ -159,7 +159,7 @@ SERVER_PID=""
 stop_server_and_caffeinate
 
 echo
-echo " 服务已退出（退出码 $STATUS）"
+echo " 服务已退出（退出码 ${STATUS}）"
 kd_pause_if_tty
 echo
 exit "$STATUS"

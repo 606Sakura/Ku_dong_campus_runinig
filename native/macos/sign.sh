@@ -7,13 +7,13 @@
 # 给了 CODESIGN_IDENTITY 时自动加 --options runtime --timestamp（发布版可再 notarytool 公证）。
 set -eu
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)"
 BIN="${1:-$HERE/dist/kudong-mac-helper}"
 ENT="$HERE/KudongMacHelper.entitlements"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
 if [ ! -f "$BIN" ]; then
-  echo "找不到待签名文件：$BIN（先在 macOS 上运行 native/macos/build.sh）" >&2
+  echo "找不到待签名文件：${BIN}（先在 macOS 上运行 native/macos/build.sh）" >&2
   exit 1
 fi
 if [ ! -f "$ENT" ]; then
@@ -48,4 +48,4 @@ case "$ENT_OUT" in
 esac
 
 codesign -dv --verbose=4 "$BIN" 2>&1 | grep -E 'Identifier|TeamIdentifier|Signature|Runtime|flags' || true
-echo "签名 OK：$BIN（$IDENTITY，含 com.apple.security.cs.debugger）"
+echo "签名 OK：${BIN}（${IDENTITY}，含 com.apple.security.cs.debugger）"
