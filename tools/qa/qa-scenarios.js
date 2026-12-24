@@ -11,8 +11,12 @@
 async (page) => {
   page.setDefaultTimeout(8000);
 
-  const BASE = 'http://127.0.0.1:8791';
-  const MOCK = 'http://127.0.0.1:8788';
+  const curUrl = (() => { try { return new URL(page.url()); } catch { return null; } })();
+  const BASE = (curUrl && curUrl.origin && curUrl.origin !== 'null' && /^https?:/.test(curUrl.protocol))
+    ? curUrl.origin
+    : 'http://127.0.0.1:8791';
+  const hashParams = new URLSearchParams(curUrl && curUrl.hash ? curUrl.hash.replace(/^#/, '') : '');
+  const MOCK = hashParams.get('qa-mock') || 'http://127.0.0.1:8788';
   const results = [];
   const requests = [];
   const errors = [];
@@ -29,7 +33,11 @@ async (page) => {
   const text = async (sel) => (await page.locator(sel).textContent() || '').trim();
   const mockLog = async () => (await (await page.request.get(MOCK + '/mock/log')).json()).data;
 
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  if (curUrl && curUrl.origin === BASE && curUrl.pathname === '/') {
+    await page.reload({ waitUntil: 'networkidle' });
+  } else {
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  }
   await page.waitForTimeout(2500);
 
   // ---------- 1. 前端必须真的调用后端 ----------
