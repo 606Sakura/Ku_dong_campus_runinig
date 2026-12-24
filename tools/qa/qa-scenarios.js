@@ -11,12 +11,15 @@
 async (page) => {
   page.setDefaultTimeout(8000);
 
-  const curUrl = (() => { try { return new URL(page.url()); } catch { return null; } })();
-  const BASE = (curUrl && curUrl.origin && curUrl.origin !== 'null' && /^https?:/.test(curUrl.protocol))
-    ? curUrl.origin
-    : 'http://127.0.0.1:8791';
-  const hashParams = new URLSearchParams(curUrl && curUrl.hash ? curUrl.hash.replace(/^#/, '') : '');
-  const MOCK = hashParams.get('qa-mock') || 'http://127.0.0.1:8788';
+  // playwright-cli@0.1.17 的 run-code 沙箱不暴露 URL / URLSearchParams，用纯正则解析。
+  const rawUrl = String(page.url() || '');
+  const mOrigin = /^(https?:\/\/[^/?#]+)(\/[^#?]*)?/i.exec(rawUrl);
+  const BASE = mOrigin ? mOrigin[1] : 'http://127.0.0.1:8791';
+  const curPath = mOrigin && mOrigin[2] ? mOrigin[2] : '';
+  const hashIdx = rawUrl.indexOf('#');
+  const hashStr = hashIdx >= 0 ? rawUrl.slice(hashIdx + 1) : '';
+  const mMock = /(?:^|&)qa-mock=([^&]+)/.exec(hashStr);
+  const MOCK = mMock ? decodeURIComponent(mMock[1]) : 'http://127.0.0.1:8788';
   const results = [];
   const requests = [];
   const errors = [];
@@ -33,7 +36,7 @@ async (page) => {
   const text = async (sel) => (await page.locator(sel).textContent() || '').trim();
   const mockLog = async () => (await (await page.request.get(MOCK + '/mock/log')).json()).data;
 
-  if (curUrl && curUrl.origin === BASE && curUrl.pathname === '/') {
+  if (mOrigin && mOrigin[1] === BASE && curPath === '/') {
     await page.reload({ waitUntil: 'networkidle' });
   } else {
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });

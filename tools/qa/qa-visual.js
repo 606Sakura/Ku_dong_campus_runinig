@@ -10,10 +10,10 @@ async (page) => {
   // 输出目录：page.screenshot 的相对路径按进程 cwd（tools/qa）解析，而不是按 config.outputDir；
   // 写成 'output/' 才能把 5 张截图落进 tools/qa/output/（run-qa 会提前创建该目录）。
   const OUT = 'output/';
-  const curUrl = (() => { try { return new URL(page.url()); } catch { return null; } })();
-  const BASE = (curUrl && curUrl.origin && curUrl.origin !== 'null' && /^https?:/.test(curUrl.protocol))
-    ? curUrl.origin
-    : 'http://127.0.0.1:8791';
+  // playwright-cli@0.1.17 的 run-code 沙箱不暴露 URL，用纯正则提取 origin。
+  const rawUrl = String(page.url() || '');
+  const mOrigin = /^(https?:\/\/[^/?#]+)/i.exec(rawUrl);
+  const BASE = mOrigin ? mOrigin[1] : 'http://127.0.0.1:8791';
   const results = [];
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
   const test = async (name, fn) => {
