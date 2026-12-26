@@ -526,17 +526,32 @@ async function testPlist() {
 function stripShellComments(text) {
   return text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
 }
-function testScripts() {
-  console.log('[G] *.command / packaging/macos 脚本静态检查');
-  const scripts = [
-    path.join(ROOT, '启动.command'), path.join(ROOT, 'get-bind-code.command'), path.join(ROOT, '取绑定码并绑定.command'),
-    path.join(PACK, 'run-agent.sh'), path.join(PACK, 'install-agent.sh'), path.join(PACK, 'uninstall-agent.sh'),
-    path.join(PACK, 'lib', 'node.sh'), path.join(PACK, 'lib', 'probe.sh'),
+function collectMacScripts() {
+  const rels = [
+    '启动.command',
+    'get-bind-code.command',
+    '取绑定码并绑定.command',
+    'native/macos/build.sh',
+    'native/macos/sign.sh',
   ];
+  for (const dirRel of ['packaging/macos', 'packaging/macos/lib']) {
+    const absDir = path.join(ROOT, dirRel);
+    if (!fs.existsSync(absDir)) continue;
+    for (const entry of fs.readdirSync(absDir).sort()) {
+      if (entry.endsWith('.sh')) rels.push(dirRel + '/' + entry);
+    }
+  }
+  return [...new Set(rels)];
+}
+function testScripts() {
+  console.log('[G] *.command / packaging/macos / native/macos 脚本静态检查');
+  const scriptRels = collectMacScripts();
   const texts = {};
-  for (const f of scripts) {
+  const unbracedUtf8Re = /\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7f]/g;
+  for (const rel of scriptRels) {
+    const f = path.join(ROOT, rel);
     const buf = fs.readFileSync(f);
-    const name = path.relative(ROOT, f).split(path.sep).join('/');
+    const name = rel;
     texts[name] = buf.toString('utf8');
     ok(buf.length > 0 && buf[0] === 0x23 && buf[1] === 0x21, name + ' 以 #! 开头');
     ok(!buf.includes(0x0d), name + ' 只用 LF（无 CR）');
@@ -546,6 +561,13 @@ function testScripts() {
     const banned = [['declare -A', 'declare -A 关联数组'], ['mapfile', 'mapfile'], ['readarray', 'readarray'], ['local -n', 'local -n'], ['coproc', 'coproc'], ['wait -n', 'wait -n'], [';;&', ';;&'], ['|&', '|&'], ['&>>', '&>>'], ['^^', '${var^^}'], [',,', '${var,,}']];
     const hit = banned.filter(([pat]) => code.includes(pat)).map(([, label]) => label);
     ok(hit.length === 0, name + ' 不用 bash4+ 语法（macOS bash 3.2）', hit.join(','));
+    const unbracedHits = [];
+    texts[name].split('\n').forEach((line, idx) => {
+      if (/^\s*#/.test(line)) return;
+      const matches = line.match(unbracedUtf8Re);
+      if (matches) unbracedHits.push('L' + (idx + 1) + ':' + matches.join(','));
+    });
+    ok(unbracedHits.length === 0, name + ' 无紧邻非 ASCII 字符的未加花括号变量（macOS bash 3.2 UTF-8 安全）', unbracedHits.join(' '));
   }
   const boot = texts['启动.command'], bindCmd = texts['get-bind-code.command'], alias = texts['取绑定码并绑定.command'];
   const run = texts['packaging/macos/run-agent.sh'], install = texts['packaging/macos/install-agent.sh'], uninstall = texts['packaging/macos/uninstall-agent.sh'], nodeLib = texts['packaging/macos/lib/node.sh'], probe = texts['packaging/macos/lib/probe.sh'];
@@ -581,6 +603,7 @@ function testScripts() {
 function findBash() {
   const candidates = [];
   if (process.env.KD_BASH) candidates.push(process.env.KD_BASH);
+  if (process.platform === 'darwin') candidates.push('/bin/bash');
   candidates.push('bash');
   if (process.platform === 'win32') {
     candidates.push('C:/Program Files/Git/bin/bash.exe', 'C:/Program Files/Git/usr/bin/bash.exe', 'C:/Program Files (x86)/Git/bin/bash.exe',
@@ -604,26 +627,27 @@ function testBash() {
     skips.push(msg); console.log('  - 跳过：' + msg); return null;
   }
   console.log('  使用 bash: ' + found.bin);
-  const scripts = ['启动.command', 'get-bind-code.command', '取绑定码并绑定.command', 'packaging/macos/run-agent.sh', 'packaging/macos/install-agent.sh', 'packaging/macos/uninstall-agent.sh', 'packaging/macos/lib/node.sh', 'packaging/macos/lib/probe.sh'];
+  const scripts = collectMacScripts();
   for (const rel of scripts) {
     const r = spawnSync(found.bin, ['-n', path.join(ROOT, rel)], { encoding: 'utf8', timeout: 15000 });
     ok(r.status === 0 && !r.stderr, 'bash -n ' + rel, (r.stderr || '') + (r.stdout || ''));
   }
-  // 仅在真实 POSIX 主机跑依赖 /bin/sh、chmod、PATH 的共享 Node 探测功能测试。
+  // 仅在真实 POSIX 主机跑依赖 /bin/sh、chmod、PATH 的共享 Node 探测与 bash 3.2 运行时回归测试。
   if (process.platform !== 'win32') {
+    const runtimeBash = fs.existsSync('/bin/bash') ? '/bin/bash' : found.bin;
     const tmp = tmpDir('kd-mac-node-probe-');
     try {
       const binDir = path.join(tmp, '目录 with space', 'bin');
       const fakeHome = path.join(tmp, 'home with space');
       fs.mkdirSync(binDir, { recursive: true }); fs.mkdirSync(fakeHome, { recursive: true });
-      const fakeOpt = path.join(binDir, 'opt'); const fakeOld = path.join(binDir, 'old');
-      fs.writeFileSync(fakeOpt, "#!/bin/sh\nif [ \"$1\" = \"-p\" ]; then printf '20 11 1\\n'; exit 0; fi\nexit 0\n", { mode: 0o755 });
+      const fakeNode = path.join(binDir, 'node'); const fakeOld = path.join(binDir, 'old');
+      fs.writeFileSync(fakeNode, "#!/bin/sh\nif [ \"$1\" = \"-p\" ]; then printf '20 11 1\\n'; exit 0; fi\nexit 0\n", { mode: 0o755 });
       fs.writeFileSync(fakeOld, "#!/bin/sh\nif [ \"$1\" = \"-p\" ]; then printf '16 4 0\\n'; exit 0; fi\nexit 0\n", { mode: 0o755 });
-      fs.chmodSync(fakeOpt, 0o755); fs.chmodSync(fakeOld, 0o755);
+      fs.chmodSync(fakeNode, 0o755); fs.chmodSync(fakeOld, 0o755);
       const script = '. "$1/lib/node.sh"\nPATH="$2:$PATH"; HOME="$3"; export PATH HOME\nkd_find_node || exit 7\nprintf "%s\\n%s\\n" "$KD_NODE_BIN" "$KD_NODE_VERSION"\n';
       const r = spawnSync(found.bin, ['--noprofile', '--norc', '-c', script, 'kd-test', PACK, binDir, fakeHome], { encoding: 'utf8', timeout: 15000 });
       const lines = String(r.stdout || '').trim().split('\n');
-      ok(r.status === 0 && lines[0] === fakeOpt && lines[1] === '20.11.1', '共享 node.sh：PATH 优先，含空格/中文/伪造 >=18 路径被正确引用选中', r.status + ' ' + r.stdout + ' ' + r.stderr);
+      ok(r.status === 0 && lines[0] === fakeNode && lines[1] === '20.11.1', '共享 node.sh：PATH 优先，含空格/中文/伪造 >=18 路径被正确引用选中', r.status + ' ' + r.stdout + ' ' + r.stderr);
       const scriptOld = '. "$1/lib/node.sh"\nif kd_node_accept "$2"; then exit 3; fi\nprintf "%s\\n" "$KD_NODE_OLD_VERSION"\n';
       const r2 = spawnSync(found.bin, ['--noprofile', '--norc', '-c', scriptOld, 'kd-test', PACK, fakeOld], { encoding: 'utf8', timeout: 15000 });
       ok(r2.status === 0 && String(r2.stdout || '').trim() === '16.4.0', '共享 node.sh：Node 16 被判定 <18 并记录旧版本', r2.status + ' ' + r2.stdout + ' ' + r2.stderr);
@@ -632,6 +656,54 @@ function testBash() {
       const scriptProbe = '. "$1/lib/node.sh"\n. "$1/lib/probe.sh"\nKD_NODE_BIN="$2"\nunset PORT\nkd_resolve_port "$3"\n';
       const r3 = spawnSync(found.bin, ['--noprofile', '--norc', '-c', scriptProbe, 'kd-test', PACK, process.execPath, probeRoot], { encoding: 'utf8', timeout: 15000 });
       ok(r3.status === 0 && String(r3.stdout || '').trim() === '19321', '共享 probe.sh：按 config.local.json 解析端口（不碰真实配置）', r3.status + ' ' + r3.stdout + ' ' + r3.stderr);
+
+      // (a) macOS /bin/bash 3.2 UTF-8 变量边界：${STATUS}）必须输出准确退出码与合法 UTF-8 ）（ef bc 89）
+      const rUtf8 = spawnSync(runtimeBash, ['--noprofile', '--norc', '-c', 'STATUS=42; printf "退出码 %s\\n" "${STATUS}）"'], {
+        timeout: 15000,
+        env: Object.assign({}, process.env, { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }),
+      });
+      const rawOut = Buffer.isBuffer(rUtf8.stdout) ? rUtf8.stdout : Buffer.from(rUtf8.stdout || '');
+      const expectedSeq = Buffer.from([0x34, 0x32, 0xef, 0xbc, 0x89]); // "42）"
+      const utf8Text = rawOut.toString('utf8');
+      ok(rUtf8.status === 0 && rawOut.includes(expectedSeq) && utf8Text.trim() === '退出码 42）' && !utf8Text.includes('\ufffd'),
+        'bash 运行时 UTF-8 回归：${STATUS}）输出准确退出码 42 与合法 UTF-8 字节 ef bc 89',
+        'status=' + rUtf8.status + ' hex=' + rawOut.toString('hex'));
+
+      // (b) 含空格与中文的临时目录内通过相对路径调用 取绑定码并绑定.command：ROOT 解析无路径翻倍并原样转发参数
+      const aliasParent = path.join(tmp, 'alias parent 空格');
+      const aliasSubName = '校园跑 空格 目录';
+      const aliasDir = path.join(aliasParent, aliasSubName);
+      fs.mkdirSync(aliasDir, { recursive: true });
+      const aliasCopy = path.join(aliasDir, '取绑定码并绑定.command');
+      const fakeBindCmd = path.join(aliasDir, 'get-bind-code.command');
+      fs.copyFileSync(path.join(ROOT, '取绑定码并绑定.command'), aliasCopy);
+      fs.chmodSync(aliasCopy, 0o755);
+      fs.writeFileSync(fakeBindCmd, '#!/bin/bash\nprintf "%s\\n" "$0"\nprintf "ARGC=%s\\n" "$#"\nfor a in "$@"; do printf "ARG=%s\\n" "$a"; done\n', { mode: 0o755 });
+      fs.chmodSync(fakeBindCmd, 0o755);
+      const expectedBindPath = path.join(fs.realpathSync(aliasDir), 'get-bind-code.command');
+
+      for (const [label, cwd, relScript, extraEnv] of [
+        ['相对子目录路径调用', aliasParent, aliasSubName + '/取绑定码并绑定.command', {}],
+        ['设置 CDPATH=. 时相对路径调用不翻倍', aliasParent, aliasSubName + '/取绑定码并绑定.command', { CDPATH: '.' }],
+        ['当前目录 ./ 相对路径调用', aliasDir, './取绑定码并绑定.command', { CDPATH: '.' }],
+      ]) {
+        const rAlias = spawnSync(runtimeBash, ['--noprofile', '--norc', relScript, '--flag', '参数 with space'], {
+          cwd,
+          encoding: 'utf8',
+          timeout: 15000,
+          env: Object.assign({}, process.env, extraEnv),
+        });
+        const outLines = String(rAlias.stdout || '').replace(/\n$/, '').split('\n');
+        ok(
+          rAlias.status === 0
+            && outLines[0] === expectedBindPath
+            && outLines[1] === 'ARGC=2'
+            && outLines[2] === 'ARG=--flag'
+            && outLines[3] === 'ARG=参数 with space',
+          '取绑定码并绑定.command（含空格/中文目录，' + label + '）正确解析 ROOT 并转发参数',
+          'status=' + rAlias.status + ' out=' + JSON.stringify(outLines) + ' err=' + String(rAlias.stderr || ''),
+        );
+      }
     } finally { rmDir(tmp); }
   }
   return found.bin;

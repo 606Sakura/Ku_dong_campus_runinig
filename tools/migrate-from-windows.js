@@ -5,8 +5,7 @@
 // 只能从一台已经跑通取码的机器搬过来。config.local.json 同理（平台地址 + 签名密钥）。
 //
 // 用法：
-//   node tools/migrate-from-windows.js <Windows仓库目录>          实跑
-//   node tools/migrate-from-windows.js <Windows仓库目录> --dry    只报告不写
+//   node tools/migrate-from-windows.js <Windows仓库目录> [--target <目标目录>] [--dry]
 //
 // 安全：密钥只打印长度与前 4 位；目标已有文件先备份，绝不静默覆盖。
 'use strict';
@@ -14,12 +13,40 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const argv = process.argv.slice(2);
-const has = (f) => argv.includes(f);
-const SRC = argv.find((a) => !a.startsWith('--'));
-const DRY = has('--dry');
 
 const FILES = ['state.json', 'config.local.json'];
+
+function parseArgs(argv) {
+  let src = null;
+  let target = ROOT;
+  let dry = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--dry') {
+      dry = true;
+    } else if (a === '--target') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        return { src, target, dry, error: '--target 缺少目标目录参数' };
+      }
+      target = path.resolve(next);
+      i++;
+    } else if (a.startsWith('--target=')) {
+      const val = a.slice('--target='.length);
+      if (!val) {
+        return { src, target, dry, error: '--target 缺少目标目录参数' };
+      }
+      target = path.resolve(val);
+    } else if (a.startsWith('--')) {
+      return { src, target, dry, error: `未知参数：${a}` };
+    } else if (!src) {
+      src = a;
+    } else {
+      return { src, target, dry, error: `多余的位置参数：${a}` };
+    }
+  }
+  return { src, target, dry, error: null };
+}
 
 function readJson(p) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^﻿/, '')); }
@@ -62,13 +89,26 @@ function summarizeConfig(cfg) {
   };
 }
 
-function main() {
-  if (!SRC) {
-    console.error('用法：node tools/migrate-from-windows.js <Windows仓库目录> [--dry]');
-    console.error('例：  node tools/migrate-from-windows.js /Volumes/WinRepo/auto-run-checkin');
+function printUsage() {
+  console.error('用法：node tools/migrate-from-windows.js <Windows仓库目录> [--target <目标目录>] [--dry]');
+  console.error('例：  node tools/migrate-from-windows.js /Volumes/WinRepo/auto-run-checkin');
+  console.error('例：  node tools/migrate-from-windows.js /Volumes/WinRepo/auto-run-checkin --target /path/to/repo --dry');
+}
+
+function runMigrate(argv) {
+  const parsed = parseArgs(argv || process.argv.slice(2));
+  if (parsed.error) {
+    console.error(`[迁移] ${parsed.error}`);
+    printUsage();
     return 2;
   }
-  const src = path.resolve(SRC);
+  if (!parsed.src) {
+    printUsage();
+    return 2;
+  }
+  const src = path.resolve(parsed.src);
+  const target = parsed.target;
+  const dry = parsed.dry;
   if (!fs.existsSync(src)) {
     console.error(`[迁移] 源目录不存在：${src}`);
     return 2;
@@ -83,7 +123,7 @@ function main() {
 
   // ---------- 预检 ----------
   console.log(`[迁移] 源目录：${src}`);
-  console.log(`[迁移] 目标目录：${ROOT}`);
+  console.log(`[迁移] 目标目录：${target}`);
 
   const stateSrc = path.join(src, 'state.json');
   if (fs.existsSync(stateSrc)) {
@@ -122,20 +162,21 @@ function main() {
     console.log('[迁移] config.local.json：源目录没有（只迁账号，需另外配平台）');
   }
 
-  if (DRY) {
+  if (dry) {
     console.log('[迁移] --dry：只报告，未写入任何文件。');
     return 0;
   }
 
   // ---------- 落盘 ----------
+  fs.mkdirSync(target, { recursive: true });
   let copied = 0;
   for (const f of present) {
     const from = path.join(src, f);
-    const to = path.join(ROOT, f);
+    const to = path.join(target, f);
     let note = '';
     if (fs.existsSync(to)) {
       // 目标已存在：先备份。绝不静默覆盖用户现有凭据。
-      const bak = backupName(to, ROOT);
+      const bak = backupName(to, target);
       fs.copyFileSync(to, bak);
       note = `（原文件已备份为 ${path.basename(bak)}）`;
     }
@@ -146,11 +187,11 @@ function main() {
 
   console.log(`[迁移] 完成：${copied} 个文件。`);
   console.log('[迁移] 下一步：node server.js  或双击 启动.command');
-  if (!fs.existsSync(path.join(ROOT, 'config.local.json'))) {
+  if (!fs.existsSync(path.join(target, 'config.local.json'))) {
     console.log('[迁移] 注意：本机仍没有 config.local.json，请先运行 node tools/auto-config.js。');
   }
   return 0;
 }
 
-if (require.main === module) process.exit(main());
-module.exports = { summarizeState, summarizeConfig, backupName };
+if (require.main === module) process.exit(runMigrate(process.argv.slice(2)));
+module.exports = { parseArgs, runMigrate, main: runMigrate, summarizeState, summarizeConfig, backupName };

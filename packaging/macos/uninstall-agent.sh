@@ -9,8 +9,8 @@
 #   --purge         等于三者全选
 # 注意：不会删除 config.seed.json、config.example.json、state.example.json 或用户自定义的其他文件。
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)" || exit 1
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)" || exit 1
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" >/dev/null && pwd -P)" || exit 1
+ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." >/dev/null && pwd -P)" || exit 1
 LABEL="com.autocheckin.agent"
 if [ -z "${HOME:-}" ]; then
   echo "[卸载失败] 找不到 HOME，无法定位 ~/Library/LaunchAgents。" >&2
@@ -26,7 +26,7 @@ PURGE_CONFIG=0
 
 usage() {
   echo "用法：bash \"$SCRIPT_DIR/uninstall-agent.sh\" [--purge-logs] [--purge-state] [--purge-config] [--purge]"
-  echo "  --purge-logs     同时删除日志目录（$LOG_DIR）"
+  echo "  --purge-logs     同时删除日志目录（${LOG_DIR}）"
   echo "  --purge-state    同时删除 $ROOT/state.json 与 state.bak.json"
   echo "  --purge-config   同时删除 $ROOT/config.local.json（真实密钥）"
   echo "  --purge          三者全删；默认都不删"
@@ -53,11 +53,11 @@ if [ -f "$PLIST" ]; then
   if rm -f "$PLIST"; then
     echo " [OK] 已移除 $PLIST"
   else
-    echo "[卸载失败] 无法删除 $PLIST（请检查权限）。" >&2
+    echo "[卸载失败] 无法删除 ${PLIST}（请检查权限）。" >&2
     exit 1
   fi
 else
-  echo " [OK] 未发现已安装的 $PLIST（无需删除）。"
+  echo " [OK] 未发现已安装的 ${PLIST}（无需删除）。"
 fi
 
 if [ "$PURGE_LOGS" = "1" ]; then

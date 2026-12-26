@@ -11,8 +11,15 @@
 async (page) => {
   page.setDefaultTimeout(8000);
 
-  const BASE = 'http://127.0.0.1:8791';
-  const MOCK = 'http://127.0.0.1:8788';
+  // playwright-cli@0.1.17 的 run-code 沙箱不暴露 URL / URLSearchParams，用纯正则解析。
+  const rawUrl = String(page.url() || '');
+  const mOrigin = /^(https?:\/\/[^/?#]+)(\/[^#?]*)?/i.exec(rawUrl);
+  const BASE = mOrigin ? mOrigin[1] : 'http://127.0.0.1:8791';
+  const curPath = mOrigin && mOrigin[2] ? mOrigin[2] : '';
+  const hashIdx = rawUrl.indexOf('#');
+  const hashStr = hashIdx >= 0 ? rawUrl.slice(hashIdx + 1) : '';
+  const mMock = /(?:^|&)qa-mock=([^&]+)/.exec(hashStr);
+  const MOCK = mMock ? decodeURIComponent(mMock[1]) : 'http://127.0.0.1:8788';
   const results = [];
   const requests = [];
   const errors = [];
@@ -29,7 +36,11 @@ async (page) => {
   const text = async (sel) => (await page.locator(sel).textContent() || '').trim();
   const mockLog = async () => (await (await page.request.get(MOCK + '/mock/log')).json()).data;
 
-  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  if (mOrigin && mOrigin[1] === BASE && curPath === '/') {
+    await page.reload({ waitUntil: 'networkidle' });
+  } else {
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+  }
   await page.waitForTimeout(2500);
 
   // ---------- 1. 前端必须真的调用后端 ----------

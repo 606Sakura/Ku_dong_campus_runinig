@@ -14,6 +14,7 @@
 #
 # 代价说明：本脚本在 macOS 上未实机验证（开发机是 Windows），只做了语法与路径审查。
 set -u
+set -o pipefail
 
 CLI=""
 CHROME=""
@@ -21,9 +22,27 @@ MOCK_PORT="${MOCK_PORT:-8788}"
 APP_PORT="${APP_PORT:-8791}"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --cli)    CLI="${2:-}"; shift 2 ;;
-    --chrome) CHROME="${2:-}"; shift 2 ;;
-    *) echo "未知参数：$1"; exit 2 ;;
+    --cli)
+      [ $# -ge 2 ] && [ -n "${2:-}" ] || { echo "✗ $1 缺少参数值" >&2; exit 2; }
+      CLI="$2"
+      shift 2
+      ;;
+    --cli=*)
+      CLI="${1#--cli=}"
+      [ -n "$CLI" ] || { echo "✗ --cli 缺少参数值" >&2; exit 2; }
+      shift
+      ;;
+    --chrome)
+      [ $# -ge 2 ] && [ -n "${2:-}" ] || { echo "✗ $1 缺少参数值" >&2; exit 2; }
+      CHROME="$2"
+      shift 2
+      ;;
+    --chrome=*)
+      CHROME="${1#--chrome=}"
+      [ -n "$CHROME" ] || { echo "✗ --chrome 缺少参数值" >&2; exit 2; }
+      shift
+      ;;
+    *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
 
@@ -38,12 +57,24 @@ cd "$QA_ROOT" || die "无法进入 $QA_ROOT"
 if [ -z "$CLI" ]; then
   for d in "$HOME/.npm/_npx" "$HOME/Library/Caches/ms-playwright/_npx" "$HOME/.cache/_npx"; do
     [ -d "$d" ] || continue
-    CLI="$(find "$d" -name 'playwright-cli.js' -type f 2>/dev/null | head -n 1)"
+    CLI="$(find "$d" -name 'playwright-cli.js' -type f 2>/dev/null | sort -V | tail -n 1)"
     [ -n "$CLI" ] && break
   done
 fi
+if [ -z "$CLI" ]; then
+  CLI="$(command -v playwright-cli 2>/dev/null || true)"
+fi
 [ -n "$CLI" ] && [ -f "$CLI" ] || die "找不到 playwright-cli.js。请先执行一次：npx @playwright/cli --version（或传 --cli <path>）"
 echo "[qa] playwright-cli = $CLI"
+
+run_cli() {
+  case "$CLI" in
+    *.js|*.mjs|*.cjs) node "$CLI" "$@" ;;
+    *)
+      if [ -x "$CLI" ]; then "$CLI" "$@"; else node "$CLI" "$@"; fi
+      ;;
+  esac
+}
 
 # ---- 探测 chromium ----
 # macOS 新版 Playwright 为 Google Chrome for Testing.app，老版为 Chromium.app；Linux 为 chrome-linux/chrome。
@@ -51,14 +82,36 @@ echo "[qa] playwright-cli = $CLI"
 if [ -z "$CHROME" ]; then
   for d in "$HOME/Library/Caches/ms-playwright" "$HOME/.cache/ms-playwright"; do
     [ -d "$d" ] || continue
-    CHROME="$(find -L "$d" -type f \( -name 'Google Chrome for Testing' -o -name 'Chromium' -o -name 'chrome' \) \( -path '*MacOS*' -o -path '*chrome-linux*' \) 2>/dev/null | sort | tail -n 1)"
+    CHROME="$(find -L "$d" -type f \( -name 'Google Chrome for Testing' -o -name 'Chromium' -o -name 'chrome' \) \( -path '*MacOS*' -o -path '*chrome-linux*' \) 2>/dev/null | sort -V | tail -n 1)"
     [ -n "$CHROME" ] && break
-    CHROME="$(find -L "$d" -type f \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) 2>/dev/null | sort | tail -n 1)"
+    CHROME="$(find -L "$d" -type f \( -name 'chrome-headless-shell' -o -name 'headless_shell' \) 2>/dev/null | sort -V | tail -n 1)"
     [ -n "$CHROME" ] && break
   done
 fi
 [ -n "$CHROME" ] && [ -f "$CHROME" ] || die "找不到 chromium。请先执行：npx playwright install chromium（或传 --chrome <path>）"
 echo "[qa] chromium = $CHROME"
+
+# ---- 清理与信号处理：必须在建临时目录和起子进程前注册 ----
+MOCK_PID=""
+APP_PID=""
+QA_TMP_DIR=""
+QA_STATE=""
+BROWSER_OPENED=0
+CLEANED=0
+cleanup() {
+  [ "$CLEANED" -eq 1 ] && return
+  CLEANED=1
+  if [ "$BROWSER_OPENED" -eq 1 ] && [ -n "${CLI:-}" ]; then
+    run_cli -s=qa close >/dev/null 2>&1 || true
+  fi
+  [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null || true
+  [ -n "$MOCK_PID" ] && kill "$MOCK_PID" 2>/dev/null || true
+  [ -n "$QA_TMP_DIR" ] && rm -rf "$QA_TMP_DIR"
+  echo "services stopped"
+}
+trap 'cleanup' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ---- 运行时 config：模板 + 运行时探测到的 chromium 与 outputDir ----
 # BSD mktemp（macOS）要求 XXXXXX 必须在模板末尾，不能加 .json 后缀；改用临时目录避免碰撞。
@@ -77,18 +130,6 @@ fs.writeFileSync(dest, JSON.stringify(cfg, null, 2));
 ' "$QA_ROOT/qa-cli.config.json" "$CHROME" "$OUT_DIR" "$QA_CONFIG" || die "生成运行时 config 失败"
 echo "runtime config: $QA_CONFIG"
 
-MOCK_PID=""
-APP_PID=""
-QA_STATE=""
-cleanup() {
-  [ -n "${CLI:-}" ] && node "$CLI" -s=qa close >/dev/null 2>&1 || true
-  [ -n "$APP_PID" ] && kill "$APP_PID" 2>/dev/null
-  [ -n "$MOCK_PID" ] && kill "$MOCK_PID" 2>/dev/null
-  [ -n "${QA_TMP_DIR:-}" ] && rm -rf "$QA_TMP_DIR"
-  echo "services stopped"
-}
-trap cleanup EXIT INT TERM
-
 # ---- 起假平台 ----
 # ★ 计时压缩必须在起假平台之前 export：mock-platform.js 在模块加载时就读 KD_TIME_SCALE。
 #   与被测服务共用同一系数，否则 mock 按真实 600s 对账、永远判无效；1% 与 verify_e2e.js 一致。
@@ -96,7 +137,7 @@ export KD_TIME_SCALE="0.01"
 export KD_TICK_MS="300"
 export KD_MOCK_TIME_TOLERANCE_SEC="10"
 export KD_MOCK_WINDOW="open"
-node "$REPO/tools/mock-platform.js" &
+PORT="$MOCK_PORT" node "$REPO/tools/mock-platform.js" &
 MOCK_PID=$!
 node -e 'require(process.argv[1]+"/tools/lib/wait-ready.js").waitReady(process.argv[2], null, [], "假平台", 15000).catch(e=>{console.error(e.message);process.exit(1)})' \
   "$REPO" "http://127.0.0.1:$MOCK_PORT/" || die "假平台未在 $MOCK_PORT 就绪"
@@ -176,10 +217,11 @@ fi
 echo "services up: mock=$MOCK_PORT app=$APP_PORT"
 
 # ---- 交互验收 ----
-node "$CLI" -s=qa close
-node "$CLI" -s=qa open "http://127.0.0.1:$APP_PORT/" --config "$QA_CONFIG"
-node "$CLI" -s=qa snapshot
-node "$CLI" -s=qa run-code --filename "$QA_ROOT/qa-scenarios.js" | tee "$QA_ROOT/qa-cli-transcript.txt"
+run_cli -s=qa close >/dev/null 2>&1 || true
+BROWSER_OPENED=1
+run_cli -s=qa open "http://127.0.0.1:$APP_PORT/#qa-mock=http://127.0.0.1:$MOCK_PORT" --config "$QA_CONFIG" || die "启动 Playwright 浏览器失败"
+run_cli -s=qa snapshot || die "Playwright snapshot 失败"
+run_cli -s=qa run-code --filename "$QA_ROOT/qa-scenarios.js" | tee "$QA_ROOT/qa-cli-transcript.txt" || die "交互验收脚本执行失败"
 
 QA_LINE="$(grep -a '^{"results":' "$QA_ROOT/qa-cli-transcript.txt" | tail -n 1)"
 [ -n "$QA_LINE" ] || die "QA result object missing; inspect qa-cli-transcript.txt."
@@ -192,7 +234,7 @@ if (bad.length) { console.error("交互验收失败: " + bad.map((x) => x.name +
 ' "$QA_ROOT/qa-results.json" || die "交互验收未通过"
 
 # ---- 视觉与无障碍验收 ----
-node "$CLI" -s=qa run-code --filename "$QA_ROOT/qa-visual.js" | tee "$QA_ROOT/qa-visual-transcript.txt"
+run_cli -s=qa run-code --filename "$QA_ROOT/qa-visual.js" | tee "$QA_ROOT/qa-visual-transcript.txt" || die "视觉验收脚本执行失败"
 
 VIS_LINE="$(grep -a '^{"results":' "$QA_ROOT/qa-visual-transcript.txt" | tail -n 1)"
 [ -n "$VIS_LINE" ] || die "Visual QA result object missing."
@@ -226,4 +268,4 @@ console.log("已调用的后端端点: " + calledPaths.join(", "));
 if (missing.length) { console.error("以下必需端点未被调用到，覆盖不足: " + missing.join(", ")); process.exit(1); }
 ' "$QA_ROOT/qa-results.json" "$QA_ROOT/qa-visual-results.json" "$QA_ROOT/static-checks.json" || die "端点覆盖不足"
 
-echo "注意：仍须人工过一遍 qa-report.md 里的「局限」一节，不要只看通过数。"
+echo "提示：自动化验收仅覆盖假平台与本地回归，详见 tools/qa/static-checks.json 与 tools/qa/output/ 截图。"

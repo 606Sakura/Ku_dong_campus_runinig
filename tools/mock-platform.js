@@ -15,6 +15,7 @@ const http = require('http');
 const crypto = require('crypto');
 
 let PORT = Number(process.env.PORT) || 8788;
+const INSTANCE_ID = process.env.KD_MOCK_INSTANCE_ID || null;
 const WINDOW_CLOSED = process.env.KD_MOCK_WINDOW === 'closed';
 // /stats 返回 {data:null} → 验「平台统计取不到」的降级路径（决策 5）
 const STATS_EMPTY = process.env.KD_MOCK_STATS === 'empty';
@@ -287,6 +288,7 @@ const server = http.createServer((req, res) => {
     // === 自用端点（非平台契约）===
     if (method === 'GET' && pathOnly === '/mock/log') {
       return ok(res, {
+        instanceId: INSTANCE_ID,
         windowClosed: WINDOW_CLOSED,
         authExpired: state.authExpired,
         requestCount: state.requests.length,

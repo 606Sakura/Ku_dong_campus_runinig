@@ -7,10 +7,13 @@
 // 运行前提同 qa-scenarios.js（假平台 :8788 + 被测服务 :8791）。
 async (page) => {
   page.setDefaultTimeout(8000);
-  // 输出目录：本脚本在浏览器上下文里执行（playwright-cli run-code），没有 process / require / __dirname。
-  // 截图路径写相对名即可 —— run-qa 的 config 把 outputDir 指到 tools/qa/output。
-  const OUT = '';
-  const BASE = 'http://127.0.0.1:8791';
+  // 输出目录：page.screenshot 的相对路径按进程 cwd（tools/qa）解析，而不是按 config.outputDir；
+  // 写成 'output/' 才能把 5 张截图落进 tools/qa/output/（run-qa 会提前创建该目录）。
+  const OUT = 'output/';
+  // playwright-cli@0.1.17 的 run-code 沙箱不暴露 URL，用纯正则提取 origin。
+  const rawUrl = String(page.url() || '');
+  const mOrigin = /^(https?:\/\/[^/?#]+)/i.exec(rawUrl);
+  const BASE = mOrigin ? mOrigin[1] : 'http://127.0.0.1:8791';
   const results = [];
   const assert = (ok, message) => { if (!ok) throw new Error(message); };
   const test = async (name, fn) => {
@@ -24,30 +27,34 @@ async (page) => {
   // 用真实后端接口确保处于「已连接」态（不依赖任何演示控件）
   const bound = await page.evaluate(() => !document.getElementById('dashboard-screen').hidden);
   if (!bound) {
-    const code = Buffer.from(JSON.stringify({
-      t: '11111111-2222-3333-4444-555555555555',
-      d: 'dev_visualqaDevice1234567',
-      f: '',
-    })).toString('base64');
-    await page.evaluate(async (c) => {
-      await fetch('/bind', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c }) });
-    }, code);
+    await page.evaluate(async () => {
+      const code = btoa(JSON.stringify({
+        t: '11111111-2222-3333-4444-555555555555',
+        d: 'dev_visualqaDevice1234567',
+        f: '',
+      }));
+      await fetch('/bind', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+    });
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForTimeout(2000);
   }
 
   // 复用的检测器（与旧版一致：逐层 alpha 合成 + WCAG 相对亮度）
-  const targets = async () => page.evaluate(() => Array.from(document.querySelectorAll(
-    'button,a[href],summary,textarea,input:not([type=radio]),.segment-label'))
-    .filter((el) => el.getClientRects().length && !el.closest('[hidden]'))
-    .map((el) => {
-      const r = el.getBoundingClientRect();
-      return {
-        id: el.id || el.className || el.tagName,
-        text: (el.innerText || el.getAttribute('aria-label') || '').slice(0, 55),
-        width: r.width, height: r.height,
-      };
-    }));
+  const targets = async (targetPage = page, rootSelector = null) => targetPage.evaluate((rootSel) => {
+    const root = rootSel ? document.querySelector(rootSel) : document;
+    if (!root) return [];
+    return Array.from(root.querySelectorAll(
+      'button,a[href],summary,textarea,input:not([type=radio]),.segment-label'))
+      .filter((el) => el.getClientRects().length && !el.closest('[hidden]'))
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          id: el.id || el.className || el.tagName,
+          text: (el.innerText || el.getAttribute('aria-label') || '').slice(0, 55),
+          width: r.width, height: r.height,
+        };
+      });
+  }, rootSelector);
 
   const contrast = async () => page.evaluate(() => {
     const rgba = (v) => { const n = (v.match(/[\d.]+/g) || [0, 0, 0, 1]).map(Number); return [n[0], n[1], n[2], n[3] ?? 1]; };
@@ -97,17 +104,62 @@ async (page) => {
 
   // ---------- 1. 绑定页控件触控尺寸 ----------
   await test('Binding screen controls meet 44x44 at 390 and 320', async () => {
-    // 切到未绑定视图：直接看 #bind-screen 的可见性由后端状态决定，故用窄视口 + 现有页面
-    const bad = [];
-    for (const w of [390, 320]) {
-      await page.setViewportSize({ width: w, height: 900 });
-      await page.waitForTimeout(220);
-      for (const t of await targets()) {
-        if (t.width < 43.99 || t.height < 43.99) bad.push({ width: w, ...t });
+    const ctx = await page.context().browser().newContext({ viewport: { width: 390, height: 900 } });
+    try {
+      const pBind = await ctx.newPage();
+      await pBind.route('**/state', (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({
+          ok: true,
+          schemaVersion: 2,
+          active: null,
+          user: null,
+          accounts: [],
+          runs: [],
+          schedules: [],
+          session: null,
+          authState: { needsAuth: false },
+          needsAuth: false,
+          demo: false,
+        }),
+      }));
+      await pBind.route('**/rules', (route) => route.fulfill({
+        status: 400,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ ok: false, error: '先 /bind 绑定' }),
+      }));
+      await pBind.route('**/records', (route) => route.fulfill({
+        status: 400,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify({ ok: false, error: '先 /bind 绑定' }),
+      }));
+
+      await pBind.goto(BASE + '/', { waitUntil: 'networkidle' });
+      await pBind.waitForSelector('#bind-screen:not([hidden])');
+      const stateVis = await pBind.evaluate(() => ({
+        bindVisible: !document.getElementById('bind-screen').hidden && document.getElementById('bind-screen').getClientRects().length > 0,
+        dashboardHidden: document.getElementById('dashboard-screen').hidden,
+      }));
+      assert(stateVis.bindVisible && stateVis.dashboardHidden, '绑定页未实际可见: ' + JSON.stringify(stateVis));
+
+      const bad = [];
+      const counts = {};
+      for (const w of [390, 320]) {
+        await pBind.setViewportSize({ width: w, height: 900 });
+        await pBind.waitForTimeout(220);
+        const tList = await targets(pBind, '#bind-screen');
+        assert(tList.length > 0, `宽度 ${w} 下 #bind-screen 没有可测量控件`);
+        counts[w] = tList.length;
+        for (const t of tList) {
+          if (t.width < 43.99 || t.height < 43.99) bad.push({ width: w, ...t });
+        }
       }
+      assert(bad.length === 0, JSON.stringify(bad.slice(0, 8)));
+      return { checkedAt: [390, 320], counts };
+    } finally {
+      await ctx.close();
     }
-    assert(bad.length === 0, JSON.stringify(bad.slice(0, 8)));
-    return { checkedAt: [390, 320] };
   });
 
   // ---------- 2. 仪表盘控件触控尺寸 ----------

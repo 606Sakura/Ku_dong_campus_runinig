@@ -59,6 +59,7 @@ $env:KD_MOCK_TIME_TOLERANCE_SEC = "10"
 $env:KD_MOCK_WINDOW = "open"
 try {
   # ---- 起假平台 ----
+  $env:PORT = "$MockPort"
   $mockProc = Start-Process -PassThru -NoNewWindow -FilePath 'node' `
     -ArgumentList (Join-Path $kd 'tools\mock-platform.js') -WorkingDirectory $kd
   Start-Sleep -Milliseconds 1200
@@ -118,7 +119,7 @@ console.log(a ? ('active=' + st.active + ' name=' + (a.user && a.user.name)) : '
 
   # ---- 交互验收 ----
   & node $Cli -s=qa close
-  & node $Cli -s=qa open "http://127.0.0.1:$AppPort/" --config $qaConfig
+  & node $Cli -s=qa open "http://127.0.0.1:$AppPort/#qa-mock=http://127.0.0.1:$MockPort" --config $qaConfig
   & node $Cli -s=qa snapshot
   & node $Cli -s=qa run-code --filename (Join-Path $qaRoot 'qa-scenarios.js') | Tee-Object -FilePath (Join-Path $qaRoot 'qa-cli-transcript.txt')
   $qaTranscript = Get-Content -LiteralPath (Join-Path $qaRoot 'qa-cli-transcript.txt') -Raw -Encoding UTF8
@@ -164,7 +165,7 @@ console.log(a ? ('active=' + st.active + ' name=' + (a.user && a.user.name)) : '
   Write-Output ("交互验收 {0} 项通过；视觉验收 {1} 项通过" -f @($qaReport.results).Count, @($visualReport.results).Count)
   Write-Output ("已调用的后端端点: " + ($calledPaths -join ', '))
   if ($missing.Count -gt 0) { throw ("以下必需端点未被调用到，覆盖不足: " + ($missing -join ', ')) }
-  Write-Output '注意：仍须人工过一遍 qa-report.md 里的「局限」一节，不要只看通过数。'
+  Write-Output '提示：自动化验收仅覆盖假平台与本地回归，详见 tools/qa/static-checks.json 与 tools/qa/output/ 截图。'
 }
 finally {
   if ($appProc)  { Stop-Process -Id $appProc.Id  -Force -ErrorAction SilentlyContinue }

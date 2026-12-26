@@ -3,7 +3,7 @@
 'use strict';
 const path = require('path');
 const crypto = require('crypto');
-const { unpackV1mmwx, extractConfig } = require('./auto-config.js');
+const { unpackV1mmwx, unpackPlainWxapkg, unpackWxapkg, extractConfig } = require('./auto-config.js');
 
 let pass = 0, fail = 0;
 function ok(cond, name, extra) {
@@ -55,6 +55,110 @@ function buildPackage(appid, files) {
   ok(out && out['app-service.js'] && out['app-service.js'].toString('utf8') === src, '解包取回 app-service.js 原文');
   ok(out && out['page-frame.html'] !== undefined, '解包取回其他文件');
   ok(unpackV1mmwx(Buffer.from('NOTV1M'), appid) === null, '非 V1MMWX 返回 null');
+  const viaDispatch = unpackWxapkg(pkg, appid);
+  ok(viaDispatch && viaDispatch['app-service.js'] && viaDispatch['app-service.js'].toString('utf8') === src, 'unpackWxapkg 分发 V1MMWX 成功');
+}
+
+// ---------- A2. 标准未加密 0xBE..0xED wxapkg 解包往返 ----------
+console.log('[A2] 标准未加密 0xBE wxapkg 解包往返与异常输入');
+function buildPlainWxapkg(files) {
+  const entries = Object.entries(files).map(([name, content]) => ({
+    nameBuf: Buffer.from(name, 'utf8'),
+    dataBuf: Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8'),
+  }));
+  let indexInfoLength = 4; // 4-byte fileCount
+  let bodyInfoLength = 0;
+  for (const e of entries) {
+    indexInfoLength += 4 + e.nameBuf.length + 8;
+    bodyInfoLength += e.dataBuf.length;
+  }
+  const header = Buffer.alloc(14);
+  header[0] = 0xBE;
+  header.writeUInt32BE(0, 1);
+  header.writeUInt32BE(indexInfoLength, 5);
+  header.writeUInt32BE(bodyInfoLength, 9);
+  header[13] = 0xED;
+
+  const countBuf = Buffer.alloc(4);
+  countBuf.writeUInt32BE(entries.length, 0);
+
+  let dataOff = 14 + indexInfoLength;
+  const idxParts = [countBuf];
+  const bodyParts = [];
+  for (const e of entries) {
+    const rec = Buffer.alloc(4 + e.nameBuf.length + 8);
+    rec.writeUInt32BE(e.nameBuf.length, 0);
+    e.nameBuf.copy(rec, 4);
+    rec.writeUInt32BE(dataOff, 4 + e.nameBuf.length);
+    rec.writeUInt32BE(e.dataBuf.length, 4 + e.nameBuf.length + 4);
+    idxParts.push(rec);
+    bodyParts.push(e.dataBuf);
+    dataOff += e.dataBuf.length;
+  }
+  return Buffer.concat([header, ...idxParts, ...bodyParts]);
+}
+{
+  const appid = 'wx0123456789abcdee';
+  const secret = 'e'.repeat(64);
+  const serviceSrc = [
+    'var a="https://plain.example.edu";',
+    'c="".concat(a,"/sunshine");',
+    'fetch(c+"/users/profile");',
+    `var k="${secret}";`,
+  ].join('\n');
+  const plainPkg = buildPlainWxapkg({
+    '/app-service.js': serviceSrc,
+    '/page-frame.html': '<html>ok</html>',
+  });
+
+  const outPlain = unpackPlainWxapkg(plainPkg);
+  ok(outPlain && outPlain['app-service.js'] && outPlain['app-service.js'].toString('utf8') === serviceSrc,
+    'unpackPlainWxapkg 解包取回 app-service.js（去掉前导 /）');
+  ok(outPlain && outPlain['page-frame.html'] && outPlain['page-frame.html'].toString('utf8') === '<html>ok</html>',
+    'unpackPlainWxapkg 解包取回 page-frame.html');
+
+  const outDispatch = unpackWxapkg(plainPkg, appid);
+  ok(outDispatch && outDispatch['app-service.js'] && outDispatch['app-service.js'].toString('utf8') === serviceSrc,
+    'unpackWxapkg 分发 0xBE..0xED 标准包成功');
+  const cfg = extractConfig(outDispatch['app-service.js'].toString('utf8'));
+  ok(cfg.baseUrl === 'https://plain.example.edu/sunshine' && cfg.signSecret === secret,
+    '从标准 wxapkg 的 app-service.js 完整提取 baseUrl 与 signSecret', JSON.stringify(cfg));
+
+  // 异常与截断输入必须返回 null
+  ok(unpackPlainWxapkg(null) === null, '非 Buffer 返回 null');
+  ok(unpackPlainWxapkg(Buffer.alloc(17)) === null, '长度不足 18 字节返回 null');
+
+  const badHead = Buffer.from(plainPkg);
+  badHead[0] = 0x00;
+  ok(unpackPlainWxapkg(badHead) === null, '首字节不是 0xBE 返回 null');
+
+  const badTail = Buffer.from(plainPkg);
+  badTail[13] = 0x00;
+  ok(unpackPlainWxapkg(badTail) === null, '第 14 字节不是 0xED 返回 null');
+
+  const zeroCount = Buffer.from(plainPkg);
+  zeroCount.writeUInt32BE(0, 14);
+  ok(unpackPlainWxapkg(zeroCount) === null, 'fileCount=0 返回 null');
+
+  const hugeCount = Buffer.from(plainPkg);
+  hugeCount.writeUInt32BE(50001, 14);
+  ok(unpackPlainWxapkg(hugeCount) === null, 'fileCount>50000 返回 null');
+
+  ok(unpackPlainWxapkg(plainPkg.slice(0, 22)) === null, '索引区截断返回 null');
+  ok(unpackPlainWxapkg(plainPkg.slice(0, plainPkg.length - 5)) === null, '数据区截断返回 null');
+
+  const badOff = Buffer.from(plainPkg);
+  // 改写第一个文件的 offset 使其越界
+  const firstNameLen = badOff.readUInt32BE(18);
+  badOff.writeUInt32BE(plainPkg.length + 100, 18 + 4 + firstNameLen);
+  ok(unpackPlainWxapkg(badOff) === null, '文件 offset+size 越界返回 null');
+
+  const badNameLen = Buffer.from(plainPkg);
+  badNameLen.writeUInt32BE(0, 18);
+  ok(unpackPlainWxapkg(badNameLen) === null, 'nameLen=0 返回 null');
+
+  ok(unpackWxapkg(Buffer.from('SHORT'), appid) === null, 'unpackWxapkg 短缓冲返回 null');
+  ok(unpackWxapkg(Buffer.from('UNKNOWN_HEADER_BYTES_123456'), appid) === null, 'unpackWxapkg 未知格式返回 null');
 }
 
 // ---------- B. 提取规则 ----------

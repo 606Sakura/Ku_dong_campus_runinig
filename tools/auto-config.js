@@ -51,6 +51,45 @@ function unpackV1mmwx(raw, appid) {
   return files;
 }
 
+// ---------- 标准未加密 wxapkg 解包（0xBE ... 0xED）----------
+function unpackPlainWxapkg(raw) {
+  if (!Buffer.isBuffer(raw) || raw.length < 18) return null;
+  if (raw[0] !== 0xBE || raw[13] !== 0xED) return null;
+  const info1 = raw.readUInt32BE(1);
+  const indexInfoLength = raw.readUInt32BE(5);
+  const bodyInfoLength = raw.readUInt32BE(9);
+  const fileCount = raw.readUInt32BE(14);
+  void info1;
+  const indexEnd = 14 + indexInfoLength;
+  if (fileCount <= 0 || fileCount > 50000) return null;
+  if (indexInfoLength < 4 || indexEnd > raw.length) return null;
+  if (indexEnd + bodyInfoLength > raw.length) return null;
+
+  const files = {};
+  let p = 18;
+  for (let i = 0; i < fileCount; i++) {
+    if (p + 4 > indexEnd) return null;
+    const nameLen = raw.readUInt32BE(p);
+    p += 4;
+    if (nameLen < 1 || nameLen > 512 || p + nameLen + 8 > indexEnd) return null;
+    const name = raw.slice(p, p + nameLen).toString('utf8').replace(/^\//, '');
+    p += nameLen;
+    const off = raw.readUInt32BE(p);
+    const size = raw.readUInt32BE(p + 4);
+    p += 8;
+    if (off + size > raw.length) return null;
+    if (name) files[name] = raw.slice(off, off + size);
+  }
+  return files;
+}
+
+function unpackWxapkg(raw, appid) {
+  if (!Buffer.isBuffer(raw) || raw.length < 18) return null;
+  if (raw.slice(0, 6).toString('ascii') === 'V1MMWX') return unpackV1mmwx(raw, appid);
+  if (raw[0] === 0xBE && raw[13] === 0xED) return unpackPlainWxapkg(raw);
+  return null;
+}
+
 // ---------- 定位微信的小程序包 ----------
 // 平台基目录。参数化是为了能在任意 OS 上单测 darwin 分支（见 tools/verify_mac_paths.js）：
 // 真机上永远传 process.platform / process.env / os.homedir()，与原本的硬编码逐字等价。
@@ -82,7 +121,6 @@ function platformBases(platform, env, home) {
       path.posix.join(c, '.wxapplet/packages'),                  // 3.x
       // 大小写变体：大小写敏感的 APFS 上只列一套会漏
       path.posix.join(c, 'Documents/app_data/radium/applet'),
-      path.posix.join(c, 'Documents/app_data/radium/users'),
       // 老安装与更早的缓存布局
       path.posix.join(home, 'Library/Application Support/WeChat/Applet/packages'),
       path.posix.join(c, 'Library/Application Support/com.tencent.xinWeChat/2.0b4.0.9/WeApp/LocalCache/release'),
@@ -183,6 +221,11 @@ function writeLocal(next) {
   return merged;
 }
 
+function restartHint(platform) {
+  const launcher = (platform || process.platform) === 'darwin' ? '启动.command' : '启动.cmd';
+  return `[auto-config] 已写入 config.local.json。重启 ${launcher} 生效。`;
+}
+
 function main() {
   const cur = loadLocal();
   const complete = Boolean(cur.baseUrl && cur.signSecret);
@@ -200,7 +243,7 @@ function main() {
   let scanned = 0;
   for (const p of packs) {
     let files;
-    try { files = unpackV1mmwx(fs.readFileSync(p.file), p.appid); }
+    try { files = unpackWxapkg(fs.readFileSync(p.file), p.appid); }
     catch { continue; }   // 解包失败（版本格式变了）就换下一个，不中断
     const source = files && files['app-service.js'];
     if (!source) continue;
@@ -213,7 +256,7 @@ function main() {
     console.log(`[auto-config] signSecret = ${signSecret.slice(0, 4)}…（共 ${signSecret.length} 字符，不完整打印）`);
     if (has('--dry')) { console.log('[auto-config] --dry：未写入。'); return 0; }
     writeLocal({ baseUrl, signSecret });
-    console.log('[auto-config] 已写入 config.local.json。重启 启动.cmd 生效。');
+    console.log(restartHint());
     return 0;
   }
 
@@ -223,4 +266,4 @@ function main() {
 }
 
 if (require.main === module) process.exit(main());
-module.exports = { unpackV1mmwx, platformBases, candidatePackages, extractConfig };
+module.exports = { unpackV1mmwx, unpackPlainWxapkg, unpackWxapkg, platformBases, candidatePackages, extractConfig, restartHint };

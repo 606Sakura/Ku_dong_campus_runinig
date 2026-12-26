@@ -2,7 +2,7 @@
 // 后端 44 项断言验的是 JSON 契约，验不到 DOM —— 而用户要的恰恰是界面对得上平台。
 //
 // 用法（mock 与服务需先起来，见 run-qa.ps1 或手工两行）：
-//   node <playwright-cli.js> -s=qa open http://127.0.0.1:8791/ --config output/playwright/qa-cli.config.json
+//   node <playwright-cli.js> -s=qa open http://127.0.0.1:8791/ --config tools/qa/qa-cli.config.json
 //   node <playwright-cli.js> -s=qa run-code --filename tools/qa/verify_ui.js
 //
 // ⚠ run-code 只接受「单个 async (page) => {...} 表达式」，顶层不许有语句。
