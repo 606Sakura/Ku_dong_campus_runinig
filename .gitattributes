@@ -11,3 +11,5 @@
 # macOS / Linux 脚本必须是 LF，CRLF 会让 bash 报 "bad interpreter"
 *.command text eol=lf
 *.sh      text eol=lf
+# macOS LaunchAgent plist 模板同样保持 LF，避免 Windows 检出转 CRLF
+*.plist   text eol=lf
