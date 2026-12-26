@@ -10,6 +10,7 @@
 
 - [环境要求](#环境要求)
 - [快速开始](#快速开始)
+- [macOS 新手操作步骤](#macos-新手操作步骤)
 - [接入真实平台](#接入真实平台)
 - [日常使用](#日常使用)
 - [真实计时与断点续跑](#真实计时与断点续跑)
@@ -63,6 +64,7 @@ macOS 上的同一套流程双击 `启动.command`，按钮同样可用：先探
 需要先在 macOS 上构建并回填清单（当前仓库未带预编译二进制，会自动回退 lldb），helper 和 lldb
 都需要时弹一次管理员密码。微信 hardened runtime 拒绝时会报 `KD_TOKEN_ERROR=PERMISSION`，
 此时可重试其它后端或改用迁移/粘贴（见 [docs/macOS.md](docs/macOS.md)）。
+**如果你是 macOS 新手，建议直接按下一节 [macOS 新手操作步骤](#macos-新手操作步骤) 从零开始一步步操作。**
 
 不想用网页按钮，也可以双击 `get-bind-code.cmd` / `get-bind-code.command`（或中文名
 `取绑定码并绑定.cmd` / `.command`，各自等价）：它先自动检测平台配置，再取码绑定。
@@ -82,6 +84,123 @@ node -e "console.log(Buffer.from(JSON.stringify({t:'11111111-2222-3333-4444-5555
 
 ---
 
+## macOS 新手操作步骤
+
+> 这一节专为 **Mac 零基础新手**编写，每一步都可以照着点或复制粘贴。
+> 如果想看进阶原理、错误码对照或排错细节，可再查阅 [`docs/macOS.md`](docs/macOS.md)。
+
+### 第 1 步：准备运行环境（只需做一次）
+
+1. **安装 Node.js（18 或更高版本，必需）**
+   - 打开浏览器访问 [https://nodejs.org/](https://nodejs.org/)，下载推荐的 **LTS（长期支持版）** `.pkg` 安装包；
+   - 双击下载好的安装包，一路点「继续」→「同意」→「安装」即可（也可以用 Homebrew 执行 `brew install node`）。
+   - **验证是否装好**：按键盘 `Command + 空格` 呼出聚焦搜索，输入 **「终端」** 按回车打开；输入下面命令后按回车：
+
+     ```bash
+     node -v
+     ```
+
+     看到类似 `v20.x.x` 或 `v22.x.x`（只要开头数字 **≥ 18**）就说明装好了。
+
+2. **安装 Xcode 命令行工具（想在 Mac 上自动读取微信绑定码时需要）**
+   - 在刚才打开的「终端」里输入并回车：
+
+     ```bash
+     xcode-select --install
+     ```
+
+   - 屏幕弹窗时点 **「安装」**，等进度条走完即可。
+   - 如果终端提示 `already installed`，说明你已经装过了，直接跳过。
+   - *说明：如果你打算直接从 Windows 电脑复制绑定码过来粘贴，或从 Windows 迁移数据，可以跳过这一步。*
+
+### 第 2 步：下载项目并放行 Mac 安全限制
+
+1. **下载代码到本机**
+   - **小白推荐**：在 GitHub 仓库页面右上角点绿色按钮 **Code** → **Download ZIP**，下载完成后双击解压（建议放到「下载」或「桌面」文件夹里，方便找）。
+   - **熟悉 Git**：在终端里执行 `git clone <本仓库地址> auto-run-checkin`。
+
+2. **在终端里进入项目文件夹（超简单小技巧）**
+   - 在「终端」里先输入 `cd `（注意 `cd` 后面要带一个**空格**，先别按回车）；
+   - 从访达（Finder）里把解压好的项目文件夹**直接拖进终端窗口**，终端会自动补全路径；
+   - 按回车，你就进入项目目录了。
+
+3. **补上脚本执行权限（下载 ZIP 解压后必做，避免双击打不开）**
+   - 在终端里粘贴下面命令并回车：
+
+     ```bash
+     chmod +x 启动.command get-bind-code.command 取绑定码并绑定.command
+     ```
+
+   - *提示：首次双击 `.command` 文件时，如果 macOS 弹窗提示「无法打开，因为无法验证开发者」：先点「取消」，然后在访达里对它 **右键（或双指轻点触控板）→ 选「打开」→ 在弹窗里再点「打开」**；如果右键菜单里没有「打开」，打开「系统设置」→「隐私与安全性」→ 滑到底部点「仍要打开」。放行一次后，以后直接双击即可。*
+
+### 第 3 步：生成平台配置（macOS 启动前必做）
+
+> **注意**：macOS **没有演示模式**。如果直接双击启动而没有平台配置文件 `config.local.json`，服务会提示「macOS 上需要真实平台配置」并退出。
+
+1. 先打开电脑上的 **Mac 版微信** 并登录，点开 **「校园跑」小程序**，**停留在小程序首页**（不要退出小程序）。
+2. 然后按你的情况选下面 **其中一种**：
+   - **情况 A（最常见：从 GitHub 下载，文件夹里没有 `config.seed.json`）**
+     在终端（保持在项目文件夹内）运行：
+
+     ```bash
+     node tools/auto-config.js
+     ```
+
+     程序会自动从 Mac 微信的小程序缓存里提取平台地址和签名密钥，并生成 `config.local.json`（只在本机解析，不会上传）。
+   - **情况 B（拿到的分发包里已经带了 `config.seed.json`）**
+     什么都不用做，直接跳到第 4 步，首次启动时会自动生成 `config.local.json`。
+   - **情况 C（你之前已经在 Windows 电脑上用过本工具）**
+     把 Windows 上的项目文件夹拷到 Mac（例如 U 盘），在终端输入 `node tools/migrate-from-windows.js `（末尾带一个空格），把 Windows 项目文件夹拖进终端窗口后按回车。这会把平台配置和已绑定的账号一起迁移过来，做完可以**直接跳过第 5 步**。
+   - *如果情况 A 提示「没找到小程序包」：确认已在 Mac 微信里完整打开过校园跑小程序首页后再重试；仍找不到可参考 [`docs/接入新学校.md`](docs/接入新学校.md) 手工复制 `config.example.json` 为 `config.local.json` 并填入字段。*
+
+### 第 4 步：启动本机服务
+
+1. 在访达里双击 **`启动.command`**（首次若被系统拦截，按第 2 步的「右键 → 打开」放行）。
+2. 等待几秒，终端里出现 **`服务已就绪，正在打开 http://127.0.0.1:8787/`** 后，浏览器会自动弹出工具页面（如果没有自动弹出，手动在浏览器地址栏输入 `http://127.0.0.1:8787/` 回车即可）。
+3. **非常重要**：在等待跑步倒计时与自动提交完成之前，**不要关闭弹出的终端窗口**（关掉窗口 = 停止后台服务）。平时想手动停掉服务，在终端窗口里按 `Control + C`。
+   - *防休眠小技巧*：如果担心等跑步时 Mac 空闲自动睡着，可以在终端进入项目目录后用 `KD_CAFFEINATE=1 ./启动.command` 启动（注意合上笔记本盖子仍可能休眠）。
+
+### 第 5 步：绑定校园跑账号（仅首次需要）
+
+保持 **Mac 版微信已登录**，且 **「校园跑」小程序停在首页**，然后三选一：
+
+- **方式 1（最省事，网页一键读取）**：
+  1. 在刚才打开的网页里，点击 **「一键读取微信信息」**；
+  2. 系统弹出权限框时，输入你的 **Mac 开机登录密码** 点确认；
+  3. 等待约 **5~30 秒**（扫描期间微信可能会短暂卡住几秒，扫完会自动恢复，属正常现象）；
+  4. 读取成功后，网页会自动填入绑定码并连接你的校园身份。
+- **方式 2（双击脚本读取）**：
+  保持 `启动.command` 在运行，在访达里双击 **`取绑定码并绑定.command`**（与 `get-bind-code.command` 作用完全相同），按提示输入 Mac 开机密码；看到 `[OK] 已绑定` 后回到浏览器刷新页面。
+- **方式 3（兜底：如果提示 `PERMISSION` 权限被拒或读取失败）**：
+  部分版本的 Mac 微信会禁止其他程序读取内存（报 `KD_TOKEN_ERROR=PERMISSION`），这时反复点击一键读取没有用。请改用下面任一办法：
+  1. 在一台登录了同一微信的 Windows 电脑上运行 `node tools\取绑定码.js`，把打印出来的一整串 Base64 文本复制发给自己；
+  2. 回到 Mac 的浏览器页面，粘贴到 **「绑定码」** 输入框里，点 **「连接身份」**（或直接用第 3 步的情况 C 整套迁移）。
+
+### 第 6 步：选路线并提交跑步
+
+1. 绑定成功后，页面会自动获取附近路线：浏览器弹出定位请求时点 **「允许」**；如果拒绝，工具会尝试使用配置里的学校坐标，或显示手动输入经纬度的输入框。如果有多条路线，在下拉框里挑一条操场路线。
+2. 跑步类型默认是 **「操场路线」**（校园跑，计入学期有效成绩；「自由跑」不计入成绩）。距离与时长已按平台规则填好默认值，也可以微调。
+3. 点击 **「提交跑步」** → 在确认框里点 **「确认提交」**。
+4. 页面开始**真实倒计时**（通常 8~15 分钟）。期间你可以关闭浏览器页面，但**一定要保持 `启动.command` 的终端窗口开着**，倒计时结束后会自动向平台提交。
+
+### 第 7 步：以后怎么用 & 可选后台常驻
+
+- **以后日常使用**：不需要重复安装和配置，每次直接双击 **`启动.command`** 就会进入仪表盘；如果某天页面提示「平台授权已失效」，按第 5 步重新获取一次绑定码续期即可（已有预约和记录都会保留）。
+- **不想每次都开着终端窗口？（可选后台常驻 LaunchAgent）**
+  1. 先按 `Control + C` 关闭正在运行的 `启动.command`（避免端口冲突）；
+  2. 在终端进入项目文件夹，运行安装脚本：
+
+     ```bash
+     bash packaging/macos/install-agent.sh
+     # 如果希望后台也开启防空闲休眠，改运行下面这句：
+     # bash packaging/macos/install-agent.sh --caffeinate
+     ```
+
+  3. 安装完成后，服务会在你登录 Mac 后自动在后台运行（不会自动弹窗），平时直接在浏览器打开 `http://127.0.0.1:8787/` 即可使用。
+  4. 以后想卸载后台服务，在项目目录运行 `bash packaging/macos/uninstall-agent.sh`（默认会保留你的配置与历史记录）。
+
+---
+
 ## 接入真实平台
 
 > ⚠ **`config.local.json` / `config.seed.json` / `state.json` 含真实凭据，永远不要提交**：
@@ -90,7 +209,7 @@ node -e "console.log(Buffer.from(JSON.stringify({t:'11111111-2222-3333-4444-5555
 > 提交前跑一次 `node tools/check-secrets.js`（`npm test` 已包含）。
 
 
-**不需要手填。** 双击 `get-bind-code.cmd` 时会先跑 `tools/auto-config.js`：它从微信小程序包（`%APPDATA%\Tencent\xwechat\radium\users\<uid>\applet\packages\`）里解出 `baseUrl` 与 `signSecret`，写进 `config.local.json`，然后才取码绑定。整包只在内存里解，不落盘；密钥只打印前 4 位。
+**不需要手填。** 双击 `get-bind-code.cmd`（Windows）或 `get-bind-code.command`（macOS）时会先跑 `tools/auto-config.js`：它从微信小程序包（Windows 在 `%APPDATA%\Tencent\xwechat\radium\users\<uid>\applet\packages\`，macOS 在 `~/Library/Containers/com.tencent.xinWeChat/...` 等路径，见 [`docs/macOS.md`](docs/macOS.md)）里解出 `baseUrl` 与 `signSecret`，写进 `config.local.json`，然后才取码绑定。整包只在内存里解，不落盘；密钥只打印前 4 位。
 
 ```bash
 node tools/auto-config.js --dry     # 只报告找到了什么，不写文件
@@ -115,11 +234,10 @@ cp config.example.json config.seed.json   # 然后填上四个字段
 
 不想用 seed 也可以手工 `cp config.example.json config.local.json` 后填同样四项，效果相同。
 
-4. 取绑定码（仅 Windows）：
+4. 取绑定码：
 
-   - 先登录 Windows 版微信，打开校园跑小程序并停在首页；
-   - 双击 `get-bind-code.cmd`（或中文名 `取绑定码并绑定.cmd`，两者等价）会读微信进程内存拿出 token 并自动绑定；失败会自动重试 3 次（每次约 1 秒）；
-   - 三次都失败时，终端会打印手动步骤：运行 `node tools/取绑定码.js`，把输出的 Base64 串粘贴到网页的绑定框。
+   - **Windows**：先登录电脑版微信并打开校园跑小程序首页；双击 `get-bind-code.cmd`（或中文名 `取绑定码并绑定.cmd`，两者等价）会自动读微信进程内存并绑定（失败自动重试 3 次）；三次都失败时，运行 `node tools/取绑定码.js`，把输出的 Base64 串粘贴到网页的绑定框。
+   - **macOS**：见上方 [macOS 新手操作步骤 · 第 5 步](#第-5-步绑定校园跑账号仅首次需要) 或 [`docs/macOS.md`](docs/macOS.md)（支持网页「一键读取微信信息」、双击 `取绑定码并绑定.command`，以及从 Windows 粘贴/迁移）。
 
 5. 绑定成功后页面自动取附近路线（见上一节）。之后提交跑步的轨迹就按该路线的打卡点环生成。
 
@@ -275,7 +393,10 @@ tools/qa/run-qa.sh                 # macOS / Linux
 | 症状 | 处理 |
 |---|---|
 | 启动即退出，提示需要 Node 18 | 升级 Node.js（https://nodejs.org/ 选 LTS） |
-| 端口 8787 被占用 | 关掉占用程序，或改 `config.local.json` 的 `port`。查占用：`netstat -ano \| findstr :8787` |
+| 端口 8787 被占用 | 关掉占用程序，或改 `config.local.json` 的 `port`。查占用：Windows `netstat -ano \| findstr :8787`；macOS `lsof -nP -iTCP:8787 -sTCP:LISTEN` |
+| macOS 提示「无法验证开发者」或双击 `.command` 没反应 | 先在项目目录执行 `chmod +x 启动.command get-bind-code.command 取绑定码并绑定.command`；在访达里对文件**右键 → 打开**，或到「系统设置 → 隐私与安全性」底部点「仍要打开」 |
+| macOS 启动报错「需要真实平台配置」 | macOS 不提供演示模式；先在 Mac 微信打开校园跑小程序首页，再运行 `node tools/auto-config.js`（或从 Windows 迁移） |
+| macOS 取码报 `NO_CLT` / `PERMISSION` | `NO_CLT`：在终端执行 `xcode-select --install` 安装命令行工具；`PERMISSION`：Mac 微信拒绝被附加，改用 Windows 取码粘贴或整套迁移（见 [`docs/macOS.md`](docs/macOS.md)） |
 | 取码报「没找到微信进程」 | 先开电脑微信并进入校园跑小程序首页，再重试 |
 | 取码超时（120 秒） | 小程序页面停留位置不对；确认在首页而非其他 tab |
 | 绑定失败，提示绑定码失效 | 回小程序首页重新取码 |
@@ -337,6 +458,7 @@ tools/qa/run-qa.sh                 # macOS / Linux
 ├── docs/
 │   ├── api-map.md         平台接口契约（地址与学校信息已占位符化）
 │   ├── kudong_token_re.md 绑定码格式分析
+│   ├── macOS.md           macOS 详细说明（取码分层、错误码、LaunchAgent 后台常驻与排查）
 │   └── 接入新学校.md       如何填写 baseUrl / signSecret / 绑定码
 ├── packaging/macos/       LaunchAgent 模板、安装/卸载、日志轮转、可选 caffeinate、Node 探测
 ├── native/macos/          自研净室 C helper 源码/entitlements/构建签名脚本/待回填哈希清单
