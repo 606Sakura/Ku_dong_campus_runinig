@@ -310,9 +310,9 @@ async function testStreamScan() {
         "'use strict';",
         "const fs=require('fs'); let p=null; for(let i=0;i<process.argv.length;i++) if(process.argv[i]==='--fixture') p=process.argv[i+1];",
         "fs.writeFileSync(p, JSON.stringify({leader:process.pid}));",
-        "setTimeout(()=>{ process.stdout.write(JSON.stringify({t:'fake-token-value',d:'fake-device',f:'',code:'FAKE_BIND_CODE'},null,2)+'\\n'); }, 110);",
+        "setTimeout(()=>{ process.stdout.write(JSON.stringify({t:'fake-token-value',d:'fake-device',f:'',code:'FAKE_BIND_CODE'},null,2)+'\\n'); }, 80);",
       ].join('\n');
-      const s = launch(tmp, body, { timeoutMs: 180 });
+      const s = launch(tmp, body, { timeoutMs: 600 });
       ok(await waitFor(() => readPids(s.pidFile), 2500), '假取码器已启动');
       s.req.emit('close'); // Node 16+：POST 请求体读完的正常事件，不应杀子进程
       await waitFor(() => s.res.ended, 2500);
@@ -321,7 +321,7 @@ async function testStreamScan() {
       ok(done && done.bindCode === 'FAKE_BIND_CODE' && done.user && done.user.tokenLen === 16, '成功返回绑定码与 tokenLen', JSON.stringify(done));
       ok(!s.res.events.some((e) => e.type === 'error'), "req.emit('close') 没有误杀仍在运行的取码器");
       const count = s.res.events.length;
-      await delay(260); // 超过注入的 180ms timeout：若 timer 没清，会多出 timeout 事件
+      await delay(650); // 超过注入的 600ms timeout：若 timer 没清，会多出 timeout 事件
       ok(s.res.events.length === count && !s.res.events.some((e) => e.code === 'timeout'), '正常 close 清掉 scan timer，之后不会多发 timeout', JSON.stringify(s.res.events));
       const pids = readPids(s.pidFile);
       ok(pids && !isAlive(pids.leader), '正常结束后子进程已退出');
@@ -383,10 +383,12 @@ async function testStreamScan() {
       const script = fakeFiles(tmp, body);
       const pidFile = path.join(tmp, 'pids-group.json');
       const req = new FakeRequest(); const res = new FakeResponse();
-      bind.streamScan(req, res, { scanScript: script, scanArgs: ['--fixture', pidFile], cwd: tmp, platform: process.platform, timeoutMs: 250, killGraceMs: 150 });
-      ok(await waitFor(() => res.ended, 3000), 'POSIX 进程组用例：超时先返回');
+      // streamScan 仅对 win32/darwin 走真实子进程扫描（linux 上会直接走 nonWindowsScan），
+      // 这里显式传 platform:'darwin' 以在 Linux/macOS CI 上共同验证 POSIX detached 进程组 TERM→KILL。
+      bind.streamScan(req, res, { scanScript: script, scanArgs: ['--fixture', pidFile], cwd: tmp, platform: 'darwin', timeoutMs: 800, killGraceMs: 150 });
       const pids = await (async () => { await waitFor(() => readPids(pidFile), 2000); return readPids(pidFile); })();
       ok(!!pids && pids.leader > 1 && pids.grand > 1, 'POSIX 假取码器与其孙进程已启动');
+      ok(await waitFor(() => res.ended, 3000), 'POSIX 进程组用例：超时先返回');
       const gone = await waitFor(() => pids && !isAlive(pids.leader) && !isAlive(pids.grand), 4000);
       ok(!!gone, 'POSIX 超时：detached 进程组 TERM→KILL 后 leader 与忽略 TERM 的孙进程都退出', pids && ('leaderAlive=' + isAlive(pids.leader) + ' grandAlive=' + isAlive(pids.grand)));
       if (pids) { try { process.kill(pids.grand, 'SIGKILL'); } catch {} }
